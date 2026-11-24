@@ -1,8 +1,9 @@
-//! The app id every DeckCraft OS window carries, so docks show the DeckCraft icon on them and
+//! The app id every SlideCraft OS window carries, so docks show the SlideCraft icon on them and
 //! Wayland compositors' window rules can match them.
 
-/// Matches the `.desktop` file and hicolor icon name, so Wayland docks pick up the icon.
-pub const APP_ID: &str = "ai.storyteller.deckcraft";
+/// Matches the `.desktop` file and hicolor icon name, so Wayland docks pick up the icon. It is the
+/// product's identifier ([`deckcraft_model::brand::APP_ID`]), so SlideCraft installs beside DeckCraft.
+pub const APP_ID: &str = deckcraft_engine::model::brand::APP_ID;
 
 /// Immutable startup identity. The desktop selects it before any UI service is created.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

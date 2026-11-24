@@ -12,7 +12,7 @@ set -euo pipefail
 # shellcheck source=../common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../common.sh"
 LINUX="$ROOT/packaging/linux"
-APP_ID=ai.storyteller.deckcraft
+APP_ID=io.github.offset54.slidecraft
 
 TARGET_ARGS=()
 BIN="$CARGO_TARGET_DIR/release"
@@ -70,7 +70,12 @@ install -m 644 "$LINUX/$APP_ID.desktop" "$STAGE/share/applications/"
 install -m 644 "$LINUX/$APP_ID.mime.xml" "$STAGE/share/mime/packages/$APP_ID.xml"
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@DATE@/$DECKCRAFT_BUILD_DATE/g" \
   "$LINUX/$APP_ID.metainfo.xml.in" >"$STAGE/share/metainfo/$APP_ID.metainfo.xml"
-cp -R "$ROOT/assets/app-icon/hicolor" "$STAGE/share/icons/"
+# Only this app's own icons (assets/app-icon/hicolor also holds DeckCraft's).
+for icon in "$ROOT"/assets/app-icon/hicolor/*/apps/"$APP_ID".*; do
+  rel="${icon#"$ROOT/assets/app-icon/"}"
+  mkdir -p "$(dirname "$STAGE/share/icons/$rel")"
+  install -m 644 "$icon" "$STAGE/share/icons/$rel"
+done
 copy_docs "$STAGE/share/doc/deckcraft"
 
 tar -C "$WORK" -czf "$DIST/$NAME.tar.gz" "$NAME"

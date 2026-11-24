@@ -11,12 +11,12 @@
 # `appstreamcli compose`; the freedesktop runtime and SDK named in the manifest are
 # installed per-user from Flathub. Unless --no-test, the bundle is then installed per-user and
 # `deckcraft-cli --version` is run inside the sandbox as a smoke test.
-# Manifest: packaging/linux/flatpak/ai.storyteller.deckcraft.bundle.yml.
+# Manifest: packaging/linux/flatpak/io.github.offset54.slidecraft.bundle.yml.
 set -euo pipefail
 # shellcheck source=../common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../common.sh"
 HERE="$ROOT/packaging/linux"
-APP_ID=ai.storyteller.deckcraft
+APP_ID=io.github.offset54.slidecraft
 FLATPAK_ID="$APP_ID"
 # The remote indexes both app IDs on the stable ref branch; IDs isolate installations.
 FLATPAK_BRANCH=stable

@@ -17,7 +17,7 @@ set -euo pipefail
 # shellcheck source=../common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../common.sh"
 HERE="$ROOT/packaging/linux"
-APP_ID=ai.storyteller.deckcraft
+APP_ID=io.github.offset54.slidecraft
 
 verify_sha256() {
   local expected="$1"
@@ -92,7 +92,12 @@ mkdir -p "$STAGE/usr/share/metainfo"
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@DATE@/$DECKCRAFT_BUILD_DATE/g" \
   "$HERE/$APP_ID.metainfo.xml.in" >"$STAGE/usr/share/metainfo/$APP_ID.metainfo.xml"
 mkdir -p "$STAGE/usr/share/icons"
-cp -R "$ROOT/assets/app-icon/hicolor" "$STAGE/usr/share/icons/"
+# Only this app's own icons: assets/app-icon/hicolor also holds DeckCraft's, which a DeckCraft
+# package installs, so copying them would make the two packages conflict.
+for icon in "$ROOT"/assets/app-icon/hicolor/*/apps/"$APP_ID".*; do
+  rel="${icon#"$ROOT/assets/app-icon/"}"
+  install -Dm644 "$icon" "$STAGE/usr/share/icons/$rel"
+done
 mkdir -p "$STAGE/usr/share/doc/deckcraft"
 copy_docs "$STAGE/usr/share/doc/deckcraft"
 

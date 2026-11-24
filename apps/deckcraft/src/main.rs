@@ -54,7 +54,7 @@ use deckcraft_ui_egui::{Platform, SlideApp};
 
 const NAMES: LogNames = LogNames::new("deckcraft");
 const PREFIX: Prefix = Prefix::new("DECKCRAFT");
-const ICON_128: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.deckcraft.png");
+const ICON_128: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/io.github.offset54.slidecraft.png");
 
 struct App {
     app: SlideApp,
@@ -219,7 +219,7 @@ fn app_icon() -> Option<egui::IconData> {
     #[cfg(deckcraft_nightly_v1)]
     let png: &[u8] = include_bytes!("../../../assets/app-icon/deckcraft-nightly.png");
     #[cfg(not(deckcraft_nightly_v1))]
-    let png: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/ai.storyteller.deckcraft.png");
+    let png: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/io.github.offset54.slidecraft.png");
     eframe::icon_data::from_png_bytes(png).map_err(|e| log::warn!("app icon: {e}")).ok()
 }
 
@@ -611,14 +611,17 @@ mod tests {
     fn every_desktop_offers_the_same_file_types() {
         let plist = include_str!("../../../packaging/macos/Info.plist.in");
         let wxs = include_str!("../../../packaging/windows/deckcraft.wxs");
-        let desktop = include_str!("../../../packaging/linux/ai.storyteller.deckcraft.desktop");
+        let desktop = include_str!("../../../packaging/linux/io.github.offset54.slidecraft.desktop");
 
         let mut mac = plist_strings(plist, "CFBundleTypeExtensions");
         // The native type is declared by its UTI; its extension is in the exported type.
-        mac.extend(plist_strings(plist, "public.filename-extension").into_iter().filter(|e| e == "deckcraft"));
+        mac.extend(plist_strings(plist, "public.filename-extension").into_iter().filter(|e| e == "deckcraft" || e == "slidecraft"));
         mac.sort();
         mac.dedup();
-        assert!(mac.iter().any(|e| e == "pptx") && mac.iter().any(|e| e == "deckcraft"), "Info.plist.in: {mac:?}");
+        assert!(
+            mac.iter().any(|e| e == "pptx") && mac.iter().any(|e| e == "deckcraft") && mac.iter().any(|e| e == "slidecraft"),
+            "Info.plist.in: {mac:?}"
+        );
         // Every document type names a content type too, so "Change All" in Finder's Get Info works.
         let names = plist.matches("<key>CFBundleTypeName</key>").count();
         let content_types = plist.matches("<key>LSItemContentTypes</key>").count();
@@ -635,6 +638,7 @@ mod tests {
         let mime_exts = |m: &str| -> Option<&[&str]> {
             Some(match m {
                 "application/x-deckcraft" => &["deckcraft"],
+                "application/vnd.offset54.slidecraft-archive+zip" => &["slidecraft"],
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation" => &["pptx"],
                 "application/vnd.openxmlformats-officedocument.presentationml.template" => &["potx"],
                 "application/vnd.openxmlformats-officedocument.presentationml.slideshow" => &["ppsx"],

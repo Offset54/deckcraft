@@ -1,11 +1,11 @@
 {
   "id": "deckcraft",
-  "name": "DeckCraft",
-  "upgradeCode": "6F9C69E7-7825-40D2-BF26-C274DA676425",
+  "name": "SlideCraft",
+  "upgradeCode": "8D7E7FDD-7C66-40CE-AB2A-E8AC686EE93A",
   "sources": [
     "deckcraft.wxs"
   ],
-  "icon": "assets/app-icon/deckcraft.ico",
+  "icon": "assets/app-icon/slidecraft.ico",
   "localization": [],
   "extensions": [
     "UI"
@@ -20,13 +20,19 @@
       "-1",
       "Software\\Classes\\Applications\\deckcraft.exe",
       "FriendlyAppName",
-      "DeckCraft"
+      "SlideCraft"
     ],
     [
       "-1",
       "Software\\Classes\\Applications\\deckcraft.exe\\shell\\open\\command",
       "",
       "\"[#DeckcraftExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\deckcraft.exe\\SupportedTypes",
+      ".slidecraft",
+      ""
     ],
     [
       "-1",
@@ -55,19 +61,19 @@
     [
       "-1",
       "Software\\Classes\\.pptx\\OpenWithProgids",
-      "DeckCraft.Presentation",
+      "SlideCraft.Presentation",
       ""
     ],
     [
       "-1",
       "Software\\Classes\\.potx\\OpenWithProgids",
-      "DeckCraft.Presentation",
+      "SlideCraft.Presentation",
       ""
     ],
     [
       "-1",
       "Software\\Classes\\.ppsx\\OpenWithProgids",
-      "DeckCraft.Presentation",
+      "SlideCraft.Presentation",
       ""
     ],
     [

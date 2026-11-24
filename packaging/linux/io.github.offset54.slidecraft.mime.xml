@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.offset54.slidecraft-archive+zip">
+    <comment>SlideCraft presentation</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.slidecraft"/>
+    <icon name="io.github.offset54.slidecraft"/>
+  </mime-type>
   <mime-type type="application/x-deckcraft">
     <comment>DeckCraft presentation</comment>
     <sub-class-of type="application/zip"/>
     <glob pattern="*.deckcraft"/>
-    <icon name="ai.storyteller.deckcraft"/>
+    <icon name="io.github.offset54.slidecraft"/>
   </mime-type>
 </mime-info>

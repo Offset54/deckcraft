@@ -28,7 +28,7 @@ fn main() {
             std::process::exit(1);
         }
     };
-    println!("cargo:rerun-if-changed=../../assets/app-icon/deckcraft.ico");
+    println!("cargo:rerun-if-changed=../../assets/app-icon/slidecraft.ico");
     println!("cargo:rerun-if-changed=../../assets/app-icon/deckcraft-nightly.ico");
     println!("cargo:rerun-if-env-changed=DECKCRAFT_REQUIRE_WINRES");
     println!("cargo:rerun-if-env-changed=DECKCRAFT_VERSION");
