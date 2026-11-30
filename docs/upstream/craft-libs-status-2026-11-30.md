@@ -159,7 +159,9 @@ file and function names. `ppr` is at `drawingml/src/read.rs:447`, `rpr` at `:570
 writers at `write.rs:579` and `:680`. `base` is at `pptx/src/read/shapes.rs:139` and `tblPr` at
 `:772`.
 
-There's no issue template, so the free format is fine. These edits are needed before posting:
+There's no issue template, so the free format is fine. These edits were needed before posting.
+**All seven have been applied** to [`craft-pptx-extension-slots.md`](craft-pptx-extension-slots.md)
+(2026-11-30):
 
 1. **Owner note:** replace "Craft rule 2 asks…" with "craft-libs `AGENTS.md` rules 5–6 and
    craft-contrib `standards/claims.md`: claim the new issue with a comment before writing code.
