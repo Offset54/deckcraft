@@ -478,7 +478,7 @@ fn render_transition(args: &[String]) -> Result<(), String> {
     let tr = sl.transition.clone().unwrap_or_default();
     // Render both slides once and composite every frame from them (morph re-renders per frame).
     let prev = i.checked_sub(1);
-    let cached = (tr.kind != "morph").then(|| {
+    let cached = (!render::is_shape_transition(&tr.kind)).then(|| {
         let parts = render::uses_slide_parts(&tr.kind, &tr.option).then(|| render::SlideParts::render(doc, prev, i, &opts));
         (prev.map(|p| render::render_slide(doc, p, &opts)), render::render_slide(doc, i, &opts), parts)
     });

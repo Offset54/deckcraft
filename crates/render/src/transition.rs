@@ -65,19 +65,19 @@ pub fn composite_transition(old: Option<&Image>, new: &Image, parts: Option<&Sli
 }
 
 /// The frame of slide `index`'s transition at progress `t` (0..1): the previous slide (black for
-/// the first) going out, slide `index` coming in, at `opts`' scale and size. Morph frames are
-/// rendered shape by shape like the show does.
+/// the first) going out, slide `index` coming in, at `opts`' scale and size. Morph and Smart
+/// Animate frames are rendered shape by shape like the show does.
 pub fn render_transition(pres: &Presentation, index: usize, t: f64, opts: &RenderOpts) -> Image {
     let Some(slide) = pres.slides.get(index) else { return Image::default() };
     let (kind, option) = slide.transition.as_ref().map(|tr| (tr.kind.as_str(), tr.option.as_str())).unwrap_or(("none", ""));
     let prev = index.checked_sub(1).filter(|i| pres.slides.get(*i).is_some());
-    if kind == "morph"
+    if deckcraft_anim::is_shape_transition(kind)
         && let Some(from) = prev
         && let Some(a) = pres.slides.get(from)
     {
         let tt = if t.is_finite() { t.clamp(0.0, 1.0) } else { 0.0 };
         if tt < 1.0 {
-            let m = deckcraft_anim::morph_frame(pres, a, slide, tt, &|_| false);
+            let m = deckcraft_anim::shape_frame(pres, a, slide, tt, &|_| false);
             let f = |id: ShapeId| ShapeState { opacity: m.opacity_of(id), ..Default::default() };
             let o = RenderOpts { state: Some(&f), ..copy_opts(opts) };
             let text: Vec<crate::TextMorph> =

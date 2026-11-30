@@ -1497,6 +1497,20 @@ fn read_slide(imp: &mut Imp, part: &Part, doc: &Doc, id: SlideId, layout: Layout
         s.animations = timing::animations(imp, part, &ctx, t, &s.shapes);
         timing::media_settings(t, &ctx, &mut s.shapes);
     }
+    // Smart Animate rides on a Morph transition; a Morph PowerPoint changed to something else
+    // stays what PowerPoint made it.
+    if let Some(sc) = root
+        .child("extLst")
+        .and_then(|l| l.children_named("ext").find(|e| e.attr("uri") == Some(crate::opc::EXT_SC_TRANSITION)))
+        .and_then(|e| e.child("transition"))
+        && sc.attr("kind") == Some("smartAnimate")
+        && let Some(t) = s.transition.as_mut().filter(|t| t.kind == "morph")
+    {
+        let option = sc.attr("option").unwrap_or("");
+        let known = deckcraft_model::anim::TRANSITIONS.iter().find(|x| x.0 == "smartAnimate").is_some_and(|x| x.4.contains(&option));
+        t.kind = "smartAnimate".into();
+        t.option = if known { option.to_string() } else { "easeInOut".into() };
+    }
     s.baseline_grid = root.child("extLst").and_then(grid_ext);
     s.modes = root.child("extLst").map(modes_ext).unwrap_or_default();
     s.grid_style = root
@@ -1505,7 +1519,7 @@ fn read_slide(imp: &mut Imp, part: &Part, doc: &Doc, id: SlideId, layout: Layout
         .and_then(|e| e.child("modes"))
         .and_then(|m| m.u32("gridStyle"));
     if let Some(ext) = root.child("extLst").filter(|e| !has_rel_refs(e)) {
-        let ours = |e: &El| matches!(e.attr("uri"), Some(u) if u == crate::opc::EXT_SC_GRID || u == crate::opc::EXT_SC_MODES);
+        let ours = |e: &El| matches!(e.attr("uri"), Some(u) if u == crate::opc::EXT_SC_GRID || u == crate::opc::EXT_SC_MODES || u == crate::opc::EXT_SC_TRANSITION);
         s.raw_ext = Some(ext.elements().filter(|e| !ours(e)).map(|e| part.keep(e)).collect());
     }
     s

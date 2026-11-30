@@ -74,7 +74,7 @@ pub(crate) fn layers(kind: &str, o: &str, t: f64, a: f64, depth: u32) -> Vec<Lay
             }
         }
         "fade" if o == "throughBlack" => through_black(t, 0.5, 0.5),
-        "fade" | "morph" => vec![Layer::full(Old, 1.0), Layer::full(New, ss(t))],
+        "fade" | "morph" | "smartAnimate" => vec![Layer::full(Old, 1.0), Layer::full(New, ss(t))],
         "push" => {
             let (dx, dy) = dir(o, (-1.0, 0.0));
             let s = q2(t);

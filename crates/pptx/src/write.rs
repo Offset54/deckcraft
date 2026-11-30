@@ -401,6 +401,17 @@ fn with_modes(raw: Option<String>, modes: &[(u32, u32)], grid_style: Option<u32>
     Some(raw.unwrap_or_default() + &e.s)
 }
 
+/// `raw` plus the SlideCraft transition PowerPoint sees as Morph (`sc:transition`), when the
+/// slide comes in with Smart Animate. The reader takes it back out of the kept extensions.
+fn with_sc_transition(raw: Option<String>, t: Option<&deckcraft_model::Transition>) -> Option<String> {
+    let Some(t) = t.filter(|t| t.kind == "smartAnimate") else { return raw };
+    let mut e = W::frag();
+    e.open("p:ext", A::new().a("uri", crate::opc::EXT_SC_TRANSITION));
+    e.empty("sc:transition", A::new().a("xmlns:sc", crate::opc::NS_SC).a("kind", t.kind.as_str()).a("option", t.option.as_str()));
+    e.close("p:ext");
+    Some(raw.unwrap_or_default() + &e.s)
+}
+
 /// The slide's extension list, plus the modern-comments anchor when the slide has a threaded
 /// comment part: the rel reference is how PowerPoint finds it.
 fn slide_ext_list(w: &mut W, raw: Option<&str>, comment_rel: Option<&str>) {
@@ -867,7 +878,11 @@ fn slide_xml(x: &mut Exp, o: &mut Out, s: &Slide, comment_rel: Option<&str>) -> 
     if !s.animations.is_empty() {
         timing::timing(&mut w, x, &s.animations, &s.shapes, &ids);
     }
-    slide_ext_list(&mut w, with_modes(with_grid(s.raw_ext.clone(), s.baseline_grid), &s.modes, s.grid_style).as_deref(), comment_rel);
+    slide_ext_list(
+        &mut w,
+        with_sc_transition(with_modes(with_grid(s.raw_ext.clone(), s.baseline_grid), &s.modes, s.grid_style), s.transition.as_ref()).as_deref(),
+        comment_rel,
+    );
     w.close("p:sld");
     w.finish()
 }

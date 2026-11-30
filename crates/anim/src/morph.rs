@@ -8,7 +8,7 @@ use deckcraft_model::{ColorRef, Fill, Geom, Presentation, Rgba, Shape, ShapeId, 
 use crate::clampf;
 use crate::easing::smooth;
 
-fn text_of(s: &Shape) -> String {
+pub(crate) fn text_of(s: &Shape) -> String {
     s.text.as_ref().map(|t| t.text()).unwrap_or_default()
 }
 
@@ -29,55 +29,87 @@ pub fn morph_pairs(a: &Slide, b: &Slide) -> Vec<(ShapeId, ShapeId)> {
     let text_b: Vec<String> = b.shapes.iter().map(text_of).collect();
     let forced = |s: &Shape, _: &str| (s.name.starts_with("!!")).then(|| MorphKey::Name(s.name.clone()));
     let named = |s: &Shape, _: &str| (!s.name.is_empty()).then(|| MorphKey::Name(s.name.clone()));
-    let same_text = |s: &Shape, t: &str| (!t.trim().is_empty()).then(|| MorphKey::Text(s.kind_name(), t.to_string()));
-    let same_geom = |s: &Shape, t: &str| match s.geom.preset_name() {
+    let passes: [&dyn Fn(&Shape, &str) -> Option<MorphKey>; 4] = [&forced, &named, &same_text_key, &same_geom_key];
+    let mut lists = PairLists { a: &a.shapes, b: &b.shapes, text_a: &text_a, text_b: &text_b, used_a: &mut used_a, used_b: &mut used_b };
+    for key in passes {
+        lists.pass(key, &mut pairs);
+    }
+    pairs
+}
+
+/// Key of Morph's third pass: the same kind and text.
+pub(crate) fn same_text_key(s: &Shape, t: &str) -> Option<MorphKey> {
+    (!t.trim().is_empty()).then(|| MorphKey::Text(s.kind_name(), t.to_string()))
+}
+
+/// Key of Morph's fourth pass: the same kind and preset geometry, for shapes without text.
+pub(crate) fn same_geom_key(s: &Shape, t: &str) -> Option<MorphKey> {
+    match s.geom.preset_name() {
         Some(g) if t.trim().is_empty() => Some(MorphKey::Geom(s.kind_name(), g.to_string())),
         _ => None,
-    };
-    let passes: [&dyn Fn(&Shape, &str) -> Option<MorphKey>; 4] = [&forced, &named, &same_text, &same_geom];
-    for key in passes {
+    }
+}
+
+/// Two lists of shapes being paired, the texts of their shapes and which are used.
+pub(crate) struct PairLists<'a> {
+    pub a: &'a [Shape],
+    pub b: &'a [Shape],
+    pub text_a: &'a [String],
+    pub text_b: &'a [String],
+    pub used_a: &'a mut Vec<bool>,
+    pub used_b: &'a mut Vec<bool>,
+}
+
+impl PairLists<'_> {
+    /// One matching pass: each unused shape of `a` takes the first unused shape of `b` with the
+    /// same key. The shapes of `b` are indexed by key once, so a pass costs the sum of the two
+    /// lists, not their product.
+    pub fn pass(&mut self, key: &dyn Fn(&Shape, &str) -> Option<MorphKey>, pairs: &mut Vec<(ShapeId, ShapeId)>) {
         // Unused shapes of `b` by key, in slide order: the front of each queue is the first unused
         // match, which is the one a search through `b` would find.
         let mut index: HashMap<MorphKey, VecDeque<usize>> = HashMap::new();
-        for (j, sb) in b.shapes.iter().enumerate() {
-            if used_b.get(j).copied().unwrap_or(true) {
+        for (j, sb) in self.b.iter().enumerate() {
+            if self.used_b.get(j).copied().unwrap_or(true) {
                 continue;
             }
-            if let Some(k) = key(sb, text_b.get(j).map_or("", String::as_str)) {
+            if let Some(k) = key(sb, self.text_b.get(j).map_or("", String::as_str)) {
                 index.entry(k).or_default().push_back(j);
             }
         }
         if index.is_empty() {
-            continue;
+            return;
         }
-        for (i, sa) in a.shapes.iter().enumerate() {
-            if used_a.get(i).copied().unwrap_or(true) {
+        for (i, sa) in self.a.iter().enumerate() {
+            if self.used_a.get(i).copied().unwrap_or(true) {
                 continue;
             }
-            let Some(k) = key(sa, text_a.get(i).map_or("", String::as_str)) else { continue };
+            let Some(k) = key(sa, self.text_a.get(i).map_or("", String::as_str)) else { continue };
             let Some(j) = index.get_mut(&k).and_then(VecDeque::pop_front) else { continue };
-            let Some(sb) = b.shapes.get(j) else { continue };
-            if let Some(u) = used_a.get_mut(i) {
+            let Some(sb) = self.b.get(j) else { continue };
+            if let Some(u) = self.used_a.get_mut(i) {
                 *u = true;
             }
-            if let Some(u) = used_b.get_mut(j) {
+            if let Some(u) = self.used_b.get_mut(j) {
                 *u = true;
             }
             pairs.push((sa.id, sb.id));
         }
     }
-    pairs
 }
 
 /// What one [`morph_pairs`] pass matches shapes on.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-enum MorphKey {
+pub(crate) enum MorphKey {
     Name(String),
     Text(&'static str, String),
     Geom(&'static str, String),
+    /// Smart Animate: the same stable node id and kind.
+    Node(u32, &'static str),
+    /// Smart Animate: the same layer name and kind.
+    Layer(String, &'static str),
 }
 
-fn lerp(a: f64, b: f64, t: f64) -> f64 {
+pub(crate) fn lerp(a: f64, b: f64, t: f64) -> f64 {
     let v = a + (b - a) * t;
     if v.is_finite() {
         v
@@ -177,7 +209,7 @@ fn solid_color(ctx: Option<&Ctx>, s: &Shape) -> Option<Rgba> {
     }
 }
 
-fn box_of(ctx: Option<&Ctx>, s: &Shape) -> Option<Xfrm> {
+pub(crate) fn box_of(ctx: Option<&Ctx>, s: &Shape) -> Option<Xfrm> {
     match ctx {
         Some(c) => Some(resolve::xfrm(c, s)),
         None => s.xfrm,
@@ -257,25 +289,8 @@ pub fn morph_frame(pres: &Presentation, a: &Slide, b: &Slide, t: f64, hidden_b: 
     let ca = Ctx::for_slide(pres, a);
     let cb = Ctx::for_slide(pres, b);
     let pairs: Vec<(ShapeId, ShapeId)> = morph_pairs(a, b).into_iter().filter(|(_, ib)| !hidden_b(*ib)).collect();
-    let mut next = 1u32;
-    walk(&a.shapes, &mut |x, _| next = next.max(x.id.0.saturating_add(1)));
-    walk(&b.shapes, &mut |x, _| next = next.max(x.id.0.saturating_add(1)));
-    let mut f = MorphFrame { mix: s, ..Default::default() };
     let by = b.transition.as_ref().map(|tr| tr.option.as_str()).unwrap_or("");
-    let (by_text, chars) = (by == "words" || by == "characters", by == "characters");
-    let has_text = |x: &Shape| x.text.as_ref().is_some_and(|t| !t.is_empty()) && !matches!(x.kind, ShapeKind::Group { .. } | ShapeKind::Table(_));
-    let mut text = Vec::new();
-    let mut paths = Vec::new();
-    let mut push = |mut sh: Shape, old: bool, op: f64| {
-        let id = ShapeId(next);
-        sh.id = id;
-        next = next.saturating_add(1);
-        if op < 1.0 {
-            f.opacity.push((id, op));
-        }
-        f.shapes.push((sh, old));
-        id
-    };
+    let mut fb = FrameBuilder::new(a, b, s, by == "words" || by == "characters", by == "characters");
     // Lookups by id, built once (the first shape or pair with an id wins, as a search would).
     let paired_a: HashSet<ShapeId> = pairs.iter().map(|(ia, _)| *ia).collect();
     let mut partner: HashMap<ShapeId, ShapeId> = HashMap::with_capacity(pairs.len());
@@ -288,14 +303,14 @@ pub fn morph_frame(pres: &Presentation, a: &Slide, b: &Slide, t: f64, hidden_b: 
     }
     for sa in &a.shapes {
         if !paired_a.contains(&sa.id) {
-            push(sa.clone(), true, 1.0 - s);
+            fb.push(sa.clone(), true, 1.0 - s);
         }
     }
     for sb in &b.shapes {
         let pair = partner.get(&sb.id).and_then(|ia| a_by_id.get(ia).copied());
         let Some(sa) = pair else {
             if !hidden_b(sb.id) {
-                push(sb.clone(), false, s);
+                fb.push(sb.clone(), false, s);
             }
             continue;
         };
@@ -304,6 +319,50 @@ pub fn morph_frame(pres: &Presentation, a: &Slide, b: &Slide, t: f64, hidden_b: 
             (Some(xa), Some(xb)) => Some(morph_xfrm(xa, xb, s)),
             (_, xb) => xb,
         };
+        fb.pair(ca.as_ref(), cb.as_ref(), sa, sb, (xa, xb, x));
+    }
+    fb.finish()
+}
+
+/// Builds a [`MorphFrame`]: gives every shape put in it a fresh id, and draws a matched pair.
+pub(crate) struct FrameBuilder {
+    next: u32,
+    f: MorphFrame,
+    /// Eased progress (0..1): opacities, colours, crops, outlines and text.
+    s: f64,
+    by_text: bool,
+    chars: bool,
+}
+
+impl FrameBuilder {
+    pub fn new(a: &Slide, b: &Slide, s: f64, by_text: bool, chars: bool) -> Self {
+        let mut next = 1u32;
+        walk(&a.shapes, &mut |x, _| next = next.max(x.id.0.saturating_add(1)));
+        walk(&b.shapes, &mut |x, _| next = next.max(x.id.0.saturating_add(1)));
+        FrameBuilder { next, f: MorphFrame { mix: s, ..Default::default() }, s, by_text, chars }
+    }
+
+    /// Put `sh` in the frame with opacity `op`; `old` when it comes from the old slide.
+    pub fn push(&mut self, mut sh: Shape, old: bool, op: f64) -> ShapeId {
+        let id = ShapeId(self.next);
+        sh.id = id;
+        self.next = self.next.saturating_add(1);
+        if op < 1.0 {
+            self.f.opacity.push((id, op));
+        }
+        self.f.shapes.push((sh, old));
+        id
+    }
+
+    /// Draw `sa` (old slide) turning into `sb` (new slide). `boxes` are their boxes on their
+    /// slides and the box at this moment. When they differ only in solid fill colour the colour
+    /// blends, pictures differing in crop morph their crop, shapes differing in geometry morph
+    /// their outline; otherwise the new shape fades in under the fading old one on the moving
+    /// box, texts morphing by words or characters where asked (or where the text is the same).
+    pub fn pair(&mut self, ca: Option<&Ctx>, cb: Option<&Ctx>, sa: &Shape, sb: &Shape, boxes: (Option<Xfrm>, Option<Xfrm>, Option<Xfrm>)) {
+        let (xa, xb, x) = boxes;
+        let s = self.s;
+        let has_text = |x: &Shape| x.text.as_ref().is_some_and(|t| !t.is_empty()) && !matches!(x.kind, ShapeKind::Group { .. } | ShapeKind::Table(_));
         let reshape = reshaped(sa, sb);
         let recrop = recropped(sa, sb);
         if reshape || recrop || content(sa) == content(sb) {
@@ -317,32 +376,33 @@ pub fn morph_frame(pres: &Presentation, a: &Slide, b: &Slide, t: f64, hidden_b: 
                     }
                 };
             }
-            if let (Some(fa), Some(fb)) = (solid_color(ca.as_ref(), sa), solid_color(cb.as_ref(), sb))
+            if let (Some(fa), Some(fb)) = (solid_color(ca, sa), solid_color(cb, sb))
                 && fa != fb
             {
                 m.fill = Some(Fill::solid(ColorRef::rgb(mix_color(fa, fb, s))));
             }
-            let id = push(m, false, 1.0);
+            let id = self.push(m, false, 1.0);
             if reshape && let (Some(from_box), Some(to_box)) = (xa, xb) {
-                paths.push(MorphPath { id, from: sa.geom.clone(), from_box, to_box });
+                self.f.paths.push(MorphPath { id, from: sa.geom.clone(), from_box, to_box });
             }
         } else {
-            let new = push(Shape { xfrm: x, ..sb.clone() }, false, s);
-            let old = push(Shape { xfrm: x, ..sa.clone() }, true, 1.0 - s);
+            let new = self.push(Shape { xfrm: x, ..sb.clone() }, false, s);
+            let old = self.push(Shape { xfrm: x, ..sa.clone() }, true, 1.0 - s);
             // The same text in shapes that differ otherwise (a title slide's centred title and a
             // content slide's title: other placeholder, size, alignment) moves and resizes word
             // by word even with the Objects option, as PowerPoint does, instead of cross-fading.
             let same_text = text_of(sa).trim() == text_of(sb).trim();
-            if (by_text || same_text)
+            if (self.by_text || same_text)
                 && has_text(sa)
                 && has_text(sb)
-                && let (Some(from), Some(to)) = (box_of(ca.as_ref(), sa), box_of(cb.as_ref(), sb))
+                && let (Some(from), Some(to)) = (box_of(ca, sa), box_of(cb, sb))
             {
-                text.push(MorphText { old, new, from, to, chars });
+                self.f.text.push(MorphText { old, new, from, to, chars: self.chars });
             }
         }
     }
-    f.text = text;
-    f.paths = paths;
-    f
+
+    pub fn finish(self) -> MorphFrame {
+        self.f
+    }
 }

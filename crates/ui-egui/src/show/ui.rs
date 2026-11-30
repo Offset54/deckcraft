@@ -441,7 +441,8 @@ fn draw_transition(show: &mut Show, f: &Fr, sl: &Sl, painter: &egui::Painter, te
     let Fr { ctx, doc, now, srect, .. } = *f;
     let Sl { idx, size, .. } = *sl;
     let mut drew = false;
-    let morphing = show.trans.as_ref().is_some_and(|tr| tr.kind == "morph" && tr.from.is_some() && now - tr.start < tr.dur);
+    let morphing =
+        show.trans.as_ref().is_some_and(|tr| deckcraft_anim::is_shape_transition(&tr.kind) && tr.from.is_some() && now - tr.start < tr.dur);
     let tl = if morphing { Some(show.timeline(doc).clone()) } else { None };
     let morph = match (&show.trans, tl) {
         (Some(tr), Some(tl)) => {
@@ -453,7 +454,7 @@ fn draw_transition(show: &mut Show, f: &Fr, sl: &Sl, painter: &egui::Painter, te
             tr.from
                 .and_then(|i| doc.slides.get(i).map(|a| (i, a)))
                 .zip(doc.slides.get(idx))
-                .map(|((i, a), b)| (i, deckcraft_anim::morph_frame(doc, a, b, p, &hidden_b)))
+                .map(|((i, a), b)| (i, deckcraft_anim::shape_frame(doc, a, b, p, &hidden_b)))
         }
         _ => None,
     };

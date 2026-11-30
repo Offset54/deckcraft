@@ -522,9 +522,9 @@ impl Show {
                     .and_then(|s| s.transition.as_ref())
                     .map(|t| (t.kind.clone(), t.option.clone(), t.duration_ms as f64 / 1000.0))
                     .unwrap_or(("none".into(), String::new(), 0.0));
-                // Morph needs no reversing: a Morph from the old slide to the new one is the
-                // reversed Morph.
-                let reverse = back && kind != "morph";
+                // Morph and Smart Animate need no reversing: one from the old slide to the new
+                // one is the reversed one.
+                let reverse = back && !deckcraft_anim::is_shape_transition(&kind);
                 self.trans = if kind != "none" && dur > 0.0 && !doc.show.without_animation {
                     Some(Transition { old, from, morph: None, parts: None, start: now, kind, option, dur, reverse })
                 } else {

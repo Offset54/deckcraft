@@ -189,7 +189,7 @@ fn clock_hand_sweeps_at_constant_speed() {
 fn options_change_the_frame() {
     // Every option of a transition draws something different from its other options midway.
     for (id, _, _, _, opts) in TRANSITIONS {
-        if matches!(*id, "morph" | "none" | "random") || opts.len() < 2 {
+        if matches!(*id, "morph" | "smartAnimate" | "none" | "random") || opts.len() < 2 {
             continue;
         }
         for (i, a) in opts.iter().enumerate() {

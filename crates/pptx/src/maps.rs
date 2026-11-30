@@ -267,7 +267,7 @@ pub fn transition_to_xml(w: &mut W, kind: &str, option: &str) -> Option<&'static
             w.empty("p15:prstTrans", A::new().a("prst", kind).t("invX", inv));
             return Some("p15");
         }
-        "morph" => {
+        "morph" | "smartAnimate" => {
             let o = match option {
                 "words" => "byWord",
                 "characters" => "byChar",
@@ -410,6 +410,17 @@ mod tests {
     fn every_transition_kind_round_trips() {
         for (kind, _, _, _, opts) in deckcraft_model::anim::TRANSITIONS {
             if *kind == "none" {
+                continue;
+            }
+            if *kind == "smartAnimate" {
+                // PowerPoint sees Smart Animate as Morph (Objects); the slide's `sc:transition`
+                // extension carries the kind back (tested in the round-trip suite).
+                for o in opts.iter() {
+                    let mut w = W::frag();
+                    assert_eq!(transition_to_xml(&mut w, kind, o), Some("p159"));
+                    let d = parse(w.s.as_bytes()).unwrap();
+                    assert_eq!(transition_from_xml(&d.root), Some(("morph".to_string(), "objects".to_string())));
+                }
                 continue;
             }
             let opts: Vec<&str> = if opts.is_empty() { vec![""] } else { opts.to_vec() };

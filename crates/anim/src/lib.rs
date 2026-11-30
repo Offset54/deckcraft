@@ -5,6 +5,8 @@
 //! - [`transition_layers`]: a slide transition frame as textured quads of the old/new slide images.
 //! - [`morph_frame`]: a Morph transition frame (shapes matched by [`morph_pairs`], moved by
 //!   [`morph_xfrm`]).
+//! - [`smart_frame`]: a Smart Animate frame (layers matched by stable node id and name at every
+//!   level, [`smart_pairs`]).
 //! - [`ShowState`]: slide show navigation (hidden slides, custom shows, loop, timings), what was
 //!   played on each visited slide, and what a click does ([`ShowState::click`]).
 //!
@@ -21,6 +23,7 @@ mod morph;
 mod path;
 mod reverse;
 mod show;
+mod smart;
 mod timeline;
 mod transition;
 mod transition_fx;
@@ -30,6 +33,8 @@ mod transition_geom;
 mod tests;
 #[cfg(test)]
 mod tests_interact;
+#[cfg(test)]
+mod tests_smart;
 #[cfg(test)]
 mod transition_tests;
 
@@ -43,6 +48,9 @@ pub use morph::{MorphFrame, MorphPath, MorphText, morph_crop, morph_frame, morph
 pub use path::{MotionPath, default_path};
 pub use reverse::reverse_path;
 pub use show::{LinkJump, ShowAction, ShowState, safe_url, show_order};
+pub use smart::{
+    MAX_DEPTH as SMART_MAX_DEPTH, SmartMatch, SmartPair, is_shape_transition, shape_frame, smart_ease, smart_frame, smart_pairs, smart_xfrm,
+};
 pub use timeline::{EffectTiming, Sequence, StepStamp, Timeline, TriggerPlay};
 pub use transition::{DEFAULT_ASPECT, Layer, Source, transition_frame, transition_layers, uses_slide_parts};
 

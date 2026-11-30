@@ -22,6 +22,7 @@ mod ole;
 mod ole_vml;
 mod parent_delays;
 mod placeholders;
+mod presenting;
 mod roundtrip;
 mod sample;
 mod smartart;

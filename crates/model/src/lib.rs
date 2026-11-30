@@ -417,6 +417,11 @@ pub struct Shape {
     /// instance (SlideCraft, `component`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub main_of: Option<u32>,
+    /// Stable node id (SlideCraft, Smart Animate): the layer this shape was copied from when its
+    /// slide was duplicated, so the copy and its source are one layer across slides even though
+    /// every shape has its own deck-wide id. `None`: the shape is its own layer ([`Shape::node_id`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub node: Option<u32>,
 }
 
 /// How text in other boxes flows around a shape.
@@ -521,6 +526,7 @@ impl Default for Shape {
             styles: None,
             instance: None,
             main_of: None,
+            node: None,
         }
     }
 }
@@ -539,6 +545,11 @@ impl Shape {
     }
     pub fn is_group(&self) -> bool {
         matches!(self.kind, ShapeKind::Group { .. })
+    }
+    /// The stable node id Smart Animate matches layers by: the layer this shape was copied from,
+    /// or the shape's own id.
+    pub fn node_id(&self) -> u32 {
+        self.node.unwrap_or(self.id.0)
     }
     pub fn children(&self) -> &[Shape] {
         match &self.kind {

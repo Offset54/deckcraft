@@ -1,6 +1,7 @@
 //! SlideCraft's Phase 3 canvas data in `.pptx` (`sc:canvas`, one extension on a shape's
 //! `p:cNvPr`): frames, auto layout, constraints, editable booleans, vector networks, Display P3
-//! colours and the effects DrawingML has no markup for. PowerPoint ignores the extension and
+//! colours, the effects DrawingML has no markup for, and (Phase 5) the stable node id Smart
+//! Animate matches layers by. PowerPoint ignores the extension and
 //! shows the nearest static result, which the writer arranges:
 //!
 //! - members of frames and auto layout frames are written at their resolved boxes;
@@ -67,6 +68,9 @@ pub struct CanvasExt {
     /// The main of a component (Phase 4).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub main_of: Option<u32>,
+    /// The stable node id of a shape copied with its slide (Phase 5, Smart Animate).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub node: Option<u32>,
 }
 
 impl CanvasExt {
@@ -91,6 +95,7 @@ impl CanvasExt {
             styles: s.styles,
             instance: s.instance.clone(),
             main_of: s.main_of,
+            node: s.node,
         };
         (e != CanvasExt::default()).then_some(e)
     }
@@ -127,6 +132,7 @@ impl CanvasExt {
         s.styles = self.styles.filter(|r| !r.is_empty());
         s.instance = self.instance.clone();
         s.main_of = self.main_of;
+        s.node = self.node;
         s.bindings = self.bindings.iter().copied().take(deckcraft_model::variables::MAX_BINDINGS).collect();
         if !self.color_vars.is_empty() {
             let vars = &self.color_vars;

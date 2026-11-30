@@ -215,6 +215,15 @@ pub fn paint_transition_tile(p: &egui::Painter, r: Rect, (id, label): (&str, &st
         "shape" | "zoom" | "ripple" | "vortex" | "clock" => {
             p.circle_filled(pic.center(), pic.height() * 0.38, blue);
         }
+        "smartAnimate" => {
+            // A frame whose two members go from a row to a column.
+            let f = pic.shrink2(vec2(pic.width() * 0.18, pic.height() * 0.12));
+            p.rect_stroke(f, CornerRadius::same(3), Stroke::new(1.0, blue), egui::StrokeKind::Inside);
+            let u = f.height() * 0.32;
+            p.rect_filled(Rect::from_min_size(pos2(f.min.x + 3.0, f.min.y + 3.0), vec2(u, u)), CornerRadius::same(1), blue);
+            p.rect_filled(Rect::from_min_size(pos2(f.min.x + 3.0, f.max.y - 3.0 - u), vec2(u, u)), CornerRadius::same(1), blue.gamma_multiply(0.7));
+            p.arrow(pos2(f.min.x + 6.0 + u, f.min.y + 3.0 + u * 0.5), vec2(f.width() * 0.35, 0.0), Stroke::new(1.0, blue.gamma_multiply(0.7)));
+        }
         "morph" => {
             p.circle_filled(pos2(pic.min.x + pic.width() * 0.3, pic.center().y), pic.height() * 0.25, blue);
             p.rect_filled(
