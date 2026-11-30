@@ -4,6 +4,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+pub mod archive;
 mod chart_parts;
 pub mod rtf;
 
@@ -28,6 +29,13 @@ pub fn save(p: &Presentation) -> Result<Vec<u8>> {
 
 /// [`save`] naming `generator` in the manifest.
 fn save_as(p: &Presentation, generator: &str) -> Result<Vec<u8>> {
+    with_members(p, |presentation, members| craft_deckcraft_format::write(presentation, generator, members))
+}
+
+/// Call `write` with the presentation as the manifest stores it (chart payloads moved out) and
+/// the binary members that go next to it: each embedded media item's bytes, then the chart
+/// parts. Shared by the DeckCraft package and the SlideCraft archive.
+fn with_members<T>(p: &Presentation, write: impl FnOnce(&Presentation, &[Member<'_>]) -> Result<T>) -> Result<T> {
     let mut presentation = p.clone();
     let parts = chart_parts::separate(&mut presentation)?;
     // Linked media saved without its bytes has no member.
@@ -38,7 +46,7 @@ fn save_as(p: &Presentation, generator: &str) -> Result<Vec<u8>> {
         .map(|(name, item)| Member { name, content_type: &item.content_type, bytes: &item.data })
         .chain(parts.iter().map(|(name, content_type, bytes)| Member { name, content_type, bytes }))
         .collect();
-    craft_deckcraft_format::write(&presentation, generator, &members)
+    write(&presentation, &members)
 }
 
 /// A member of a package a test built or rewrote with `zip`, within `max` bytes.
@@ -77,7 +85,12 @@ pub fn load_checked(bytes: &[u8]) -> Result<(Presentation, Vec<String>)> {
 
 fn load_within(bytes: &[u8], budget: Budget) -> Result<(Presentation, Vec<String>)> {
     let (m, mut z) = Package::open_manifest::<Presentation>(bytes, budget.manifest)?;
-    let mut p = m.presentation;
+    restore_members(m.presentation, &mut z, budget)
+}
+
+/// Read the media and chart members `p` names from `z` within `budget`, then [`repair`] it:
+/// the part of a load after the presentation's JSON, shared by both containers.
+fn restore_members(mut p: Presentation, z: &mut Package<'_>, budget: Budget) -> Result<(Presentation, Vec<String>)> {
     let mut damaged = vec![];
     let items = p.media.len();
     if items > budget.items {
@@ -101,7 +114,7 @@ fn load_within(bytes: &[u8], budget: Budget) -> Result<(Presentation, Vec<String
             Err(e) => damaged.push(e.to_string()),
         }
     }
-    chart_parts::restore(&mut p, &mut z, &mut left, items, budget.items, &mut damaged)?;
+    chart_parts::restore(&mut p, z, &mut left, items, budget.items, &mut damaged)?;
     repair(&mut p);
     Ok((p, damaged))
 }

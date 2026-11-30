@@ -61,6 +61,9 @@ craft-mime = { git = "https://github.com/storytold/craft-libs", rev = "254e9a409
 # craft-media, craft-audio and craft-video share types and stay on one rev.
 # The .deckcraft package layer (identity, manifest, member names, bounded reads); crates/format maps the presentation onto it.
 craft-deckcraft-format = { git = "https://github.com/storytold/craft-libs", rev = "254e9a409b410dc93c0e06ff66cd1e767893ac32", version = "=0.1.0" }
+# The ZIP writer the DeckCraft package already uses, at the same pin: the SlideCraft archive
+# (`deckcraft_format::archive`) is written with it too.
+craft-zip = { git = "https://github.com/storytold/craft-libs", rev = "254e9a409b410dc93c0e06ff66cd1e767893ac32", version = "=0.1.0" }
 # Display P3 to sRGB (SlideCraft Phase 3): RGB spaces and Bradford adaptation, and the sRGB
 # transfer curve. Same rev for both.
 craft-color-transform = { git = "https://github.com/storytold/craft-libs", rev = "249a41bd9306a1b34330ac94e596a1a8b881378a", version = "0.1.0" }
@@ -77,6 +80,8 @@ craft-metafile = { git = "https://github.com/storytold/craft-libs", rev = "63196
 # licences outside the allowlist.
 craft-text = { git = "https://github.com/storytold/craft-libs", rev = "63196e66f3033a6623eb629af95a104d26986725", version = "=0.1.0", default-features = false, features = ["linebreak", "hyphen"] }
 craft-pdf = { git = "https://github.com/storytold/craft-libs", rev = "63196e66f3033a6623eb629af95a104d26986725", version = "=0.1.0", default-features = false, features = ["write", "write-simple-text"] }
+# Print-grade PDF (PDF/X-4): the CC0 Coated FOGRA39 output intent profile, at craft-pdf's pin.
+craft-cms = { git = "https://github.com/storytold/craft-libs", rev = "63196e66f3033a6623eb629af95a104d26986725", version = "=0.1.0" }
 # craft-update: app-specific pretend versions apply to startup and manual checks.
 craft-update = { git = "https://github.com/storytold/craft-libs", version = "=0.1.0", rev = "63196e66f3033a6623eb629af95a104d26986725", features = ["egui"] }
 craft-ui = { git = "https://github.com/storytold/craft-libs", rev = "63196e66f3033a6623eb629af95a104d26986725", version = "=0.1.0" }

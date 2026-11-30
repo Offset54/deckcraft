@@ -101,6 +101,19 @@ only. Everything below is re-implemented against the host model, as decision 002
 | Prototype links | FigCraft prototyping connections (on click → navigate, with an animation) | A shape's ordinary slide link (`Shape::click`) plus `Shape::proto` (instant, dissolve or Smart Animate, and a duration); the show plays that animation instead of the slide's own | PowerPoint follows the plain link. On-hover and after-delay triggers are not done |
 | Labs flag | — | `Prefs::labs_interactive` (`labs.set`, Preferences ▸ Labs), off by default: the interactive commands are disabled and the show neither votes nor plays prototype animations | The brief asks for interactive slides behind a flag; a session preference keeps decks the same whether the flag is on or off |
 
+## Phase 6: Import/export (2026-11-30)
+
+`storytold/craft-libs` was checked first (AGENTS.md "Shared libraries"). It has `craft-pdf`
+(PDF/X output intents, Krilla's PDF/A validators), `craft-cms` (a CC0 FOGRA39 profile),
+`craft-fig` (the `.fig` container, the kiwi canvas and a mapping onto Figma's REST JSON) and
+`craft-idml` (IDML packages and their layout and story model). All four are used at the craft-libs
+pin the workspace already had for `craft-pdf` (`63196e6`); no pin moved.
+
+| Item | Source considered | Decision | Why |
+|---|---|---|---|
+| Native archive | DesignCraft's and FigCraft's native packages; the DeckCraft package (`craft-deckcraft-format`) | Built here: `deckcraft_format::archive`, a ZIP with its own `mimetype`, a manifest (magic, format version, oldest reader version, contents, features) and the document; members read with the shared package's bounded reader, written with `craft-zip` | The document model is the host's, so the archive stores it as the package does; what is new is an identity that can't be confused with DeckCraft's legacy `.slidecraft`, versioning and migration. Spec: [`slidecraft-format.md`](slidecraft-format.md) |
+| PDF/X-4, PDF/A-2b | DesignCraft's `designcraft-pdf` (`Standard`, `pdfx.rs`) on `craft-pdf` | Depended on `craft-pdf`'s print settings and Krilla's PDF/A-2b validator; **adapted** DesignCraft's `make_pdfx4` (XMP dates as an incremental update) into `crates/pdf/src/print.rs`; its parser-based checks became development-only tests | The host draws each slide as artwork plus a text layer, so the slide pipeline stays; only the file around it changes. `xtask pdf-deps` keeps PDF reading out of production, so the PDF/X-4 checks that parse the result run in tests and in the report (veraPDF for PDF/A-2b) |
+
 ## Attribution carried over
 
 None in Phase 1: no code or asset was copied from FigCraft, DesignCraft or `craft-libs`. The new
@@ -113,3 +126,8 @@ dictionary and patterns come in through the `craft-text` dependency and are list
 `ATTRIBUTION.md` under "Bundled through dependencies".
 
 Phase 5: nothing copied. The sample deck and its pictures are contributor-original (`ATTRIBUTION.md`).
+
+Phase 6: `make_pdfx4` and its byte helpers in `crates/pdf/src/print.rs` are adapted from
+DesignCraft's `crates/pdf/src/pdfx.rs` and `transitions.rs` at `602c4ed` (MIT OR Apache-2.0);
+`NOTICE` carries that line. The Coated FOGRA39 output intent profile comes in through
+`craft-cms` (CC0-1.0) and is listed in `ATTRIBUTION.md`.

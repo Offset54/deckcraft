@@ -28,8 +28,12 @@ pub const NAME: &str = product_name!();
 /// must differ from DeckCraft's (`ai.storyteller.deckcraft`), so the two apps install side by side.
 pub const APP_ID: &str = "io.github.offset54.slidecraft";
 
-/// The extension SlideCraft saves its own documents with. The bytes are the DeckCraft package
-/// (`.deckcraft`), so files of either extension open in either app.
+/// The extension SlideCraft saves its own documents with: the SlideCraft archive
+/// (`deckcraft_format::archive`, specified in `docs/slidecraft-format.md`). This is the one place
+/// the extension is named; the archive's identity (its `mimetype` and manifest magic) doesn't
+/// depend on it. `.deckcraft` files are the DeckCraft package, which SlideCraft still opens and
+/// can write for DeckCraft; `.slidecraft` files saved before the archive are such packages too,
+/// and open through the archive's migration.
 pub const NATIVE_EXT: &str = "slidecraft";
 
 /// The folder name for settings, recovery files and dictionaries where folder names are lower

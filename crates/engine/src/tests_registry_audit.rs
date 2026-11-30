@@ -82,6 +82,8 @@ const QUERIES: &[&str] = &[
     "review.revisions",
     // Output without a path: the bytes or pixels come back in the answer.
     "file.saveBytes",
+    // Reads a file's manifest; opens nothing.
+    "file.inspectNative",
     "file.render",
     // An input method's composition: the text it composes is one undo step when it ends
     // (`Session::end_composition`), not one per keystroke.

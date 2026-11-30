@@ -11,6 +11,8 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+pub mod print;
+
 use std::collections::HashMap;
 
 use craft_pdf::write::{self, Metadata, Writer, backend as krilla};
@@ -32,6 +34,8 @@ use krilla::surface::Surface;
 use krilla::text::{Font, GlyphId, KrillaGlyph, TextDirection};
 use kurbo::{Affine, Rect};
 use serde::{Deserialize, Serialize};
+
+pub use print::Standard;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PdfError {
@@ -79,6 +83,11 @@ pub struct PdfOptions {
     pub title: Option<String>,
     /// Handout/notes page size in points (default US Letter portrait; see [`paper_size`]).
     pub paper: (f64, f64),
+    /// The standard the file is written to: a screen PDF, PDF/X-4 for print or PDF/A-2b.
+    pub standard: Standard,
+    /// The creation date to record (Unix seconds, UTC). `None`: none for a screen PDF; for
+    /// PDF/X-4 and PDF/A-2b, which need one, [`print::export_time`] (else the epoch).
+    pub created: Option<i64>,
 }
 
 impl Default for PdfOptions {
@@ -92,6 +101,8 @@ impl Default for PdfOptions {
             frame_slides: true,
             title: None,
             paper: (612.0, 792.0),
+            standard: Standard::None,
+            created: None,
         }
     }
 }
@@ -167,14 +178,30 @@ fn export_inner(pres: &Presentation, opts: &PdfOptions) -> Result<Vec<u8>> {
         return Err(PdfError::NoPages);
     }
     let title = opts.title.clone().unwrap_or_else(|| pres.props.title.clone());
+    let print = opts.standard != Standard::None;
+    // PDF/X and PDF/A record when the file was made, and PDF/X-4 needs a title.
+    let created = if print { Some(opts.created.or_else(print::export_time).unwrap_or(0)) } else { opts.created };
+    let title = match title.trim() {
+        // The first slide's title, on one line, or a generic one.
+        "" if print => Some(
+            slides
+                .first()
+                .map(|i| pres.slides[*i].title().lines().next().unwrap_or_default().trim().to_string())
+                .filter(|t| !t.is_empty())
+                .unwrap_or_else(|| "Presentation".into()),
+        ),
+        "" => None,
+        _ => Some(title),
+    };
     let metadata = Metadata {
         creator: deckcraft_model::brand::NAME.into(),
         producer: deckcraft_model::brand::NAME.into(),
-        title: (!title.trim().is_empty()).then_some(title),
+        title,
         authors: if pres.props.author.trim().is_empty() { Vec::new() } else { vec![pres.props.author.clone()] },
+        created: created.map(print::date_time),
         ..Default::default()
     };
-    let mut writer = Writer::new(Default::default(), metadata);
+    let mut writer = Writer::new(print::settings(opts.standard)?, metadata);
     let pdf = writer.document_mut();
 
     let (sw, sh) = (pres.slide_size.width.max(1.0), pres.slide_size.height.max(1.0));
@@ -191,7 +218,14 @@ fn export_inner(pres: &Presentation, opts: &PdfOptions) -> Result<Vec<u8>> {
             _ => opts.paper,
         };
         let size = Size::from_wh(pw as f32, ph as f32).ok_or(PdfError::NoPages)?;
-        let mut page = pdf.start_page_with(PageSettings::new(size));
+        let mut settings = PageSettings::new(size);
+        if opts.standard == Standard::PdfX4 {
+            // A slide has no bleed: the page is the finished size.
+            if let Some(trim) = krilla::geom::Rect::from_ltrb(0.0, 0.0, pw as f32, ph as f32) {
+                settings = settings.with_trim_box(Some(trim));
+            }
+        }
+        let mut page = pdf.start_page_with(settings);
         let mut annots = Vec::new();
         {
             let mut s = page.surface();
@@ -224,7 +258,8 @@ fn export_inner(pres: &Presentation, opts: &PdfOptions) -> Result<Vec<u8>> {
         }
         page.finish();
     }
-    writer.finish().map_err(Into::into)
+    let bytes = writer.finish()?;
+    print::finish(bytes, opts.standard, created.unwrap_or(0))
 }
 
 /// A notes-size master's rect of placeholder `kind`, scaled to a page of `paper` points.
@@ -776,5 +811,7 @@ fn to_path(bp: &kurbo::BezPath) -> Option<krilla::geom::Path> {
     pb.finish()
 }
 
+#[cfg(test)]
+mod print_tests;
 #[cfg(test)]
 mod tests;

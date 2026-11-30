@@ -29,6 +29,10 @@ list (author, source, license) is in ATTRIBUTION.md.
 - The optical margin protrusion table in crates/text/src/compose.rs is copied from DesignCraft
   (crates/compose/src/breaker.rs, https://github.com/storytold/designcraft, commit d3190ef).
   Copyright (c) 2026 ArtCraft Team and the DesignCraft contributors. MIT OR Apache-2.0.
+- The PDF/X-4 finishing step in crates/pdf/src/print.rs (make_pdfx4, which adds the XMP dates
+  PDF/X-4 requires as an incremental update, and its byte helpers) is adapted from DesignCraft
+  (crates/pdf/src/pdfx.rs and transitions.rs, https://github.com/storytold/designcraft, commit
+  602c4ed). Copyright (c) 2026 ArtCraft Team and the DesignCraft contributors. MIT OR Apache-2.0.
 - The US English hyphenation data in the craft-text dependency (craft-libs): the Moby Hyphenator
   II word list by Grady Ward (public domain) and patterns trained from it (CC0-1.0).
 - Lucide icon paths embedded in crates/engine/src/icon_data.rs (Insert › Icons), release 1.56.0,

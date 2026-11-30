@@ -70,6 +70,7 @@ fn main() -> ExitCode {
         Some("render") => report(render(rest)),
         Some("render-transition") => report(render_transition(rest)),
         Some("convert") => report(convert(rest)),
+        Some("inspect") => report(inspect(rest)),
         Some("run") => report(run(rest)),
         Some("commands") => {
             let f = rest.first().map(|x| x.to_lowercase());
@@ -567,6 +568,17 @@ fn frame_paths(out: &str, ts: &[f64]) -> Result<Vec<String>, String> {
         paths.push(path);
     }
     Ok(paths)
+}
+
+fn inspect(args: &[String]) -> Result<(), String> {
+    if args.first().is_some_and(|a| is_help(a)) {
+        outln!("{}", help_page("inspect"));
+        return Ok(());
+    }
+    let path = args.first().ok_or("inspect needs a FILE")?;
+    let v = Session::new().execute("file.inspectNative", &json!({"path": path})).map_err(|e| e.to_string())?;
+    outln!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+    Ok(())
 }
 
 fn convert(args: &[String]) -> Result<(), String> {

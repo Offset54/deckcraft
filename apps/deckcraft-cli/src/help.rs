@@ -47,11 +47,23 @@ OUT-t0.250.png and so on. Prints each image's path, size, transition and time.
   deckcraft-cli render-transition deck.deckcraft --slide 1 --t 0.25,0.5,0.75 fade.png",
     },
     Subcommand {
+        name: "inspect",
+        usage: "inspect FILE",
+        summary: "say what a native file is, and print an archive's manifest, without opening it",
+        details: "Reads FILE without opening its document and prints JSON: whether it is a SlideCraft archive
+(.slidecraft) or a DeckCraft package (.deckcraft, or a .slidecraft saved before the archive), its
+format version, whether opening it migrates it, and an archive's manifest: the generator, how many
+slides, layouts, media and chart parts it holds, and which SlideCraft features it uses (variables,
+components, auto layout, Smart Animate, interactions…). The format is in docs/slidecraft-format.md.
+
+  deckcraft-cli inspect deck.slidecraft",
+    },
+    Subcommand {
         name: "convert",
         usage: "convert IN OUT",
         summary: "save a presentation in the format OUT's extension names",
-        details: "Opens IN (.deckcraft or .pptx) and writes it to OUT, in the format OUT's extension names:
-.deckcraft, .pptx, .pdf, .txt or .md for the outline, .png or .jpg for the first slide, .gif for an
+        details: "Opens IN (.slidecraft, .deckcraft or .pptx) and writes it to OUT, in the format OUT's extension
+names: .slidecraft (the native archive), .deckcraft (the DeckCraft package), .pptx, .pdf, .txt or .md for the outline, .png or .jpg for the first slide, .gif for an
 animated GIF with one frame per slide. Other extensions are refused. Prints OUT.
 
   deckcraft-cli convert deck.deckcraft deck.pptx",
