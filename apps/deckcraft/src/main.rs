@@ -128,6 +128,7 @@ fn services(native_wayland: bool) -> Services {
                     .add_filter("Presentations", &["slidecraft", "deckcraft", "pptx", "potx", "ppsx"])
                     .add_filter(deckcraft_engine::model::brand::NAME, deckcraft_engine::model::brand::NATIVE_EXTS)
                     .add_filter("PowerPoint", &["pptx", "potx", "ppsx"])
+                    .add_filter("Figma and InDesign (IDML)", &["fig", "idml"])
                     .add_filter("Outline", &["txt", "md"]),
             };
             d.pick_file().map(|p| p.to_string_lossy().to_string())

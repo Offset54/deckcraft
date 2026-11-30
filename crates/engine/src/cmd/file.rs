@@ -34,6 +34,15 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         cmd!(noundo "file.openBytes", "Open Data", [], None, "{name, data: base64}", always, open_bytes),
         cmd!(
+            noundo "file.importDesign",
+            "Import Figma or IDML…",
+            ["File"],
+            None,
+            "{path} or {data: base64, name?} → {document, format: fig|idml, slides, warnings}: a Figma .fig file's top-level frames, or an IDML package's pages, as slides of a new untitled presentation (best effort; warnings list what was left out or approximated)",
+            always,
+            import_design
+        ),
+        cmd!(
             noundo "file.save",
             "Save",
             ["File"],
@@ -156,9 +165,13 @@ pub struct Damage {
     pub media: Vec<String>,
     /// Slides a `.pptx` lists but that couldn't be read, so they are not in the presentation.
     pub slides: Vec<String>,
+    /// What an import from another app (Figma `.fig`, IDML) left out or approximated. Not
+    /// damage: the source file is fine, and the copy isn't marked repaired.
+    pub import: Vec<String>,
 }
 
 impl Damage {
+    /// Nothing was lost. Import warnings don't count: they say how another app's file was mapped.
     pub fn is_empty(&self) -> bool {
         self.media.is_empty() && self.slides.is_empty()
     }
@@ -169,9 +182,9 @@ pub fn open_checked(name: &str, bytes: &[u8]) -> Result<(Presentation, Damage)> 
     let (mut p, damage) = if deckcraft_format::archive::kind(bytes).is_some() {
         // The archive, or a DeckCraft package (format version 0) brought up through the migration.
         let o = deckcraft_format::archive::open(bytes).map_err(|e| EngineError::Other(e.to_string()))?;
-        (o.presentation, Damage { media: o.damaged, slides: vec![] })
+        (o.presentation, Damage { media: o.damaged, ..Default::default() })
     } else {
-        open_other(name, bytes).map(|(p, slides)| (p, Damage { media: vec![], slides }))?
+        open_other(name, bytes)?
     };
     // SlideCraft: groups carry their members in slide space, so they can be edited in place.
     crate::canvas::settle_all(&mut p);
@@ -179,12 +192,19 @@ pub fn open_checked(name: &str, bytes: &[u8]) -> Result<(Presentation, Damage)> 
     Ok((p, damage))
 }
 
-fn open_other(name: &str, bytes: &[u8]) -> Result<(Presentation, Vec<String>)> {
+fn open_other(name: &str, bytes: &[u8]) -> Result<(Presentation, Damage)> {
     if deckcraft_pptx::sniff(bytes) {
         let (mut p, lost_slides) = deckcraft_pptx::import_checked(bytes).map_err(|e| EngineError::Other(e.to_string()))?;
         deckcraft_format::repair(&mut p);
         probe_clips(&mut p);
-        return Ok((p, lost_slides));
+        return Ok((p, Damage { slides: lost_slides, ..Default::default() }));
+    }
+    // A Figma design file or an IDML package: its frames or pages become slides.
+    if deckcraft_import::sniff(bytes).is_some() {
+        let im = deckcraft_import::import(bytes).map_err(|e| EngineError::Other(format!("{name}: {e}")))?;
+        let mut p = im.presentation;
+        deckcraft_format::repair(&mut p);
+        return Ok((p, Damage { import: im.warnings, ..Default::default() }));
     }
     if deckcraft_pptx::is_encrypted(bytes) {
         return Err(EngineError::Other(format!(
@@ -206,7 +226,7 @@ fn open_other(name: &str, bytes: &[u8]) -> Result<(Presentation, Vec<String>)> {
         if p.slides.is_empty() {
             p = defaults::new_presentation(None);
         }
-        return Ok((p, vec![]));
+        return Ok((p, Damage::default()));
     }
     Err(EngineError::Other(format!("{name}: not a presentation {} can read", deckcraft_model::brand::NAME)))
 }
@@ -302,7 +322,7 @@ fn adopt_loaded(s: &mut Session, f: LoadedFile) -> Result<Value> {
     let st = s.doc()?;
     Ok(json!({
         "document": i, "slides": st.doc.slides.len(), "missingFonts": st.missing_fonts,
-        "damagedMedia": damaged.media, "lostSlides": damaged.slides,
+        "damagedMedia": damaged.media, "lostSlides": damaged.slides, "importWarnings": damaged.import,
     }))
 }
 
@@ -337,7 +357,32 @@ fn open_bytes(s: &mut Session, p: &Value) -> Result<Value> {
     let (doc, damaged) = open_checked(name, &data)?;
     let i = add_opened(s, name, None, doc);
     report_damage(s, &damaged)?;
-    Ok(json!({"document": i, "missingFonts": s.doc()?.missing_fonts, "damagedMedia": damaged.media, "lostSlides": damaged.slides}))
+    Ok(json!({
+        "document": i, "missingFonts": s.doc()?.missing_fonts, "damagedMedia": damaged.media, "lostSlides": damaged.slides,
+        "importWarnings": damaged.import,
+    }))
+}
+
+/// `file.importDesign`: a Figma `.fig` file's frames or an IDML package's pages as a new,
+/// untitled presentation (saving asks for a name; the source isn't overwritten).
+fn import_design(s: &mut Session, p: &Value) -> Result<Value> {
+    let (name, bytes) = match (str_param(p, "path"), str_param(p, "data")) {
+        (_, Some(data)) => (
+            str_param(p, "name").unwrap_or("Imported").to_string(),
+            base64_decode(data).ok_or_else(|| bad("file.importDesign", "data isn't base64"))?,
+        ),
+        (Some(path), None) => (path.to_string(), crate::io::read_file(path).map_err(EngineError::Other)?),
+        (None, None) => return Err(bad("file.importDesign", "needs path or data")),
+    };
+    let format = match deckcraft_import::sniff(&bytes) {
+        Some(deckcraft_import::Format::Fig) => "fig",
+        Some(deckcraft_import::Format::Idml) => "idml",
+        None => return Err(bad("file.importDesign", format!("{name} is not a Figma (.fig) file or an IDML package"))),
+    };
+    let (doc, damaged) = open_checked(&name, &bytes)?;
+    let slides = doc.slides.len();
+    let i = add_opened(s, &name, None, doc);
+    Ok(json!({"document": i, "format": format, "slides": slides, "warnings": damaged.import, "missingFonts": s.doc()?.missing_fonts}))
 }
 
 /// Tell the user which pictures, media and slides a damaged file lost, and mark the copy repaired.

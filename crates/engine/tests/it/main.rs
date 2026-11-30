@@ -5,6 +5,8 @@ mod contact_sheet;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod golden;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod import_design;
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod native_archive;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod pptx_roundtrip;

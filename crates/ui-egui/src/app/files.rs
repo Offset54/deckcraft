@@ -79,6 +79,9 @@ fn is_presentation_name(lower: &str) -> bool {
         || lower.ends_with(".pptx")
         || lower.ends_with(".potx")
         || lower.ends_with(".ppsx")
+        // Other apps' designs open as new presentations (frames or pages as slides).
+        || lower.ends_with(".fig")
+        || lower.ends_with(".idml")
 }
 
 /// File → Open keeps the requested operation: a presentation opens, an outline becomes slides.
