@@ -5,7 +5,9 @@
 > `storytold/craft-libs` `main`, after posting the issue in
 > [`craft-pptx-extension-slots.md`](craft-pptx-extension-slots.md) and claiming it. Replace `#N`
 > with the issue's number. Fill in the Verification line from the CI run once it has one.
-> The fork's `slidecraft/ext-slots` branch is the same commit on `8fa4db6`, for SlideCraft.
+> Head: `Offset54:pptx-ext-slots` (`6c55c6f`). The fork's `slidecraft/ext-slots` (`55c0395`) is
+> the same change on `8fa4db6`, for SlideCraft.
+> Open it at https://github.com/storytold/craft-libs/compare/main...Offset54:craft-libs:pptx-ext-slots?expand=1 (tick "Create draft pull request").
 > Headings follow the org template (`storytold/.github`).
 
 ---
@@ -44,6 +46,10 @@ This is no wider than the four places the issue names. Documents without such ex
   - `an_extension_with_a_relationship_id_or_no_uri_is_not_kept`
   - `kept_extensions_stop_at_the_byte_cap_and_skip_the_uris_the_reader_models`
 
-**Verification:** see the run record in the commit's PR comment / CI. Locally, the new tests failed with the fix reverted and pass with it. The full checks for the changed crates and their dependents ran as listed in `docs/upstream/craft-libs-status-2026-11-30.md` (SlideCraft repository).
+**Verification:** ran locally on this branch (craft-libs `main` `5190e08` plus this commit), Rust 1.97:
+- `cargo fmt --check` and `cargo clippy -p craft-drawingml -p craft-pptx --all-targets -- -D warnings` passed.
+- `cargo test -p craft-drawingml -p craft-pptx -p craft-docx -p craft-xlsx -p craft-ppt-binary` passed: 1,275 tests, 0 failed. The last three are the other users of `craft-drawingml`.
+- With the reader and writer changes reverted, `each_element_writes_its_kept_extension_inside_itself_as_its_last_child`, `kept_extensions_survive_two_saves` and `a_decorative_shape_keeps_its_other_extensions_beside_the_flag` fail. The relationship-id and no-extension tests guard the filters and pass either way.
+- The rest of the workspace and CI have not run yet.
 
 Related: #778 (tracking). Open PRs #2845 and #3327 change the same `ppr`/`rpr` code; this doesn't depend on either.

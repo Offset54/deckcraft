@@ -303,8 +303,14 @@ check without asking. What happened:
   `Offset54/craft-libs`. Those three steps are the owner's, from their own account; the texts are
   ready ([issue](craft-pptx-extension-slots.md), [pull request](craft-pptx-extension-slots-pr.md)).
 - **The patch** is on `Offset54/craft-libs`:
-  - `slidecraft/ext-slots`: upstream `8fa4db6` plus one commit, for SlideCraft.
-  - `pptx-ext-slots`: the same commit rebased onto craft-libs `main`, the head for the upstream
-    draft pull request.
+  - `slidecraft/ext-slots` (`55c0395`): upstream `8fa4db6` plus one commit, for SlideCraft.
+  - `pptx-ext-slots` (`6c55c6f`): the same commit on craft-libs `main` `5190e08`, the head for
+    the upstream draft pull request.
+  - Checks on both: fmt, clippy `-D warnings`, and the tests of craft-drawingml, craft-pptx,
+    craft-docx, craft-xlsx and craft-ppt-binary passed (1,275 on the `main` base, 0 failed). Three
+    of the new tests fail with the fix reverted. Commits are authored as `Offset54` with its
+    GitHub no-reply address and carry no agent trailer (craft rule 15).
+  - Beyond the draft: the creation id extension on `p:cNvPr` (`{FF2B5EF4-…}`) is not kept,
+    because copies of a shape would duplicate it; today's behaviour for it is unchanged.
 - **The 2026-12-14 check** is scheduled into this session (2026-12-14 19:23 UTC) to run §0 and
   act on it.
