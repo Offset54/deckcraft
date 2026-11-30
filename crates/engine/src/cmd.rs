@@ -18,6 +18,7 @@ pub mod format;
 pub mod ideas;
 pub mod insert;
 pub mod inspect;
+pub mod interactive;
 pub mod library;
 pub mod media;
 pub mod merge;
@@ -203,6 +204,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(ideas::specs());
         v.extend(transition::specs());
         v.extend(presenting::specs());
+        v.extend(interactive::specs());
         v.extend(animation::specs());
         v.extend(table::specs());
         v.extend(find::specs());

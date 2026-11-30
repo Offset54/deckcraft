@@ -130,6 +130,29 @@ pub(super) fn insert(app: &mut SlideApp, ui: &mut Ui) {
         big(app, ui, Icon::Video, "Video", "app.insertVideoDialog", json!({}));
         big(app, ui, Icon::Audio, "Audio", "app.insertAudioDialog", json!({}));
     });
+    // Labs: interactive slides (Preferences ▸ Labs).
+    if app.session.prefs.labs_interactive {
+        group(ui, |ui| {
+            big(
+                app,
+                ui,
+                Icon::Chart,
+                "Poll",
+                "interactive.poll",
+                json!({"question": "What do you think?", "options": ["Option A", "Option B", "Option C"]}),
+            );
+            big(
+                app,
+                ui,
+                Icon::ChartStyles,
+                "Alignment\nScale",
+                "interactive.scale",
+                json!({"question": "How sure are we?", "low": "Not at all", "high": "Completely"}),
+            );
+            let next = app.session.active().map(|d| (d.selection.slide + 1).min(d.doc.slides.len().saturating_sub(1))).unwrap_or(0);
+            big(app, ui, Icon::Link, "Prototype\nLink", "interactive.link", json!({"slide": next, "animation": "smartAnimate"}));
+        });
+    }
 }
 
 /// Hover-to-size table grid. Returns (rows, cols) when clicked.

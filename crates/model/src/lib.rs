@@ -18,6 +18,7 @@ pub mod defaults;
 pub mod design_kit;
 pub mod design_styles;
 pub mod edit;
+pub mod interactive;
 pub mod numfmt;
 pub mod recent;
 pub mod resolve;
@@ -422,6 +423,14 @@ pub struct Shape {
     /// every shape has its own deck-wide id. `None`: the shape is its own layer ([`Shape::node_id`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub node: Option<u32>,
+    /// This frame is a poll or an alignment scale (SlideCraft, `interactive`); its members are
+    /// made from it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interactive: Option<Box<interactive::Interactive>>,
+    /// How the show goes to the slide this shape's click action links to (a prototype link,
+    /// SlideCraft `interactive`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proto: Option<interactive::ProtoLink>,
 }
 
 /// How text in other boxes flows around a shape.
@@ -527,6 +536,8 @@ impl Default for Shape {
             instance: None,
             main_of: None,
             node: None,
+            interactive: None,
+            proto: None,
         }
     }
 }

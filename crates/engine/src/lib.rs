@@ -367,6 +367,9 @@ pub struct Prefs {
     /// The unit the rulers, the Format pane and the size dialogs show (Preferences); the deck
     /// itself always stores points.
     pub units: deckcraft_geom::Unit,
+    /// Labs: interactive slides (polls, alignment scales, prototype links; Phase 5). Off by
+    /// default; the commands that make them are disabled and the show treats them as shapes.
+    pub labs_interactive: bool,
 }
 
 impl Default for Prefs {
@@ -391,6 +394,7 @@ impl Default for Prefs {
             undo_limit: 500,
             recovery_minutes: 1.0,
             units: deckcraft_geom::Unit::Inches,
+            labs_interactive: false,
         }
     }
 }

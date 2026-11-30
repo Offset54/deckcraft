@@ -232,6 +232,40 @@ pub(super) fn shapes_under_pointer(ctx: &egui::Context, ui: &Ui, show: &mut Show
     Some(under)
 }
 
+/// The topmost shape under the pointer that is shown, and its enclosing groups up to the slide.
+fn top_chain(u: &Under) -> Vec<ShapeId> {
+    let top = u.shapes.iter().enumerate().rev().find(|(_, h)| h.under_pointer && !h.is_group && u.visible(h.id)).map(|(i, _)| i);
+    let mut chain = vec![];
+    let mut at = top;
+    while let Some(h) = at.and_then(|k| u.shapes.get(k)) {
+        chain.push(h.id);
+        if chain.len() > 64 {
+            break;
+        }
+        at = h.parent;
+    }
+    chain
+}
+
+/// Labs: the poll or scale and the choice (0-based) a click under the pointer votes for: a
+/// member named `Option N` or `Step N` of a frame that holds one.
+pub(super) fn interactive_hit(doc: &Presentation, slide: usize, u: &Under) -> Option<(ShapeId, usize)> {
+    let sl = doc.slides.get(slide)?;
+    let chain = top_chain(u);
+    chain.windows(2).find_map(|w| {
+        let (row, frame) = (sl.shape(*w.first()?)?, sl.shape(*w.get(1)?)?);
+        frame.interactive.as_ref()?;
+        let k = deckcraft_model::interactive::choice_of(&row.name)?;
+        (k < frame.interactive.as_ref()?.choices()).then_some((frame.id, k))
+    })
+}
+
+/// Labs: the prototype link of the shape (or enclosing group) a click under the pointer follows.
+pub(super) fn proto_hit(doc: &Presentation, slide: usize, u: &Under) -> Option<deckcraft_model::interactive::ProtoLink> {
+    let sl = doc.slides.get(slide)?;
+    top_chain(u).into_iter().find_map(|id| sl.shape(id).and_then(|s| s.proto.clone().filter(|_| s.click.is_some())))
+}
+
 impl Show {
     /// Advance the clock of the running triggered animations.
     pub(super) fn tick_triggers(&mut self, doc: &Presentation, now: f64) {

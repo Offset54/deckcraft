@@ -54,7 +54,8 @@ pub use rehearse::{MAX_SLIDE_SECS, Pace, Rehearsal, pace, plan};
 pub use reverse::reverse_path;
 pub use show::{LinkJump, ShowAction, ShowState, safe_url, show_order};
 pub use smart::{
-    MAX_DEPTH as SMART_MAX_DEPTH, SmartMatch, SmartPair, is_shape_transition, shape_frame, smart_ease, smart_frame, smart_pairs, smart_xfrm,
+    MAX_DEPTH as SMART_MAX_DEPTH, SmartMatch, SmartPair, is_shape_transition, shape_frame, shape_frame_as, smart_ease, smart_frame,
+    smart_frame_eased, smart_pairs, smart_xfrm,
 };
 pub use timeline::{EffectTiming, Sequence, StepStamp, Timeline, TriggerPlay};
 pub use transition::{DEFAULT_ASPECT, Layer, Source, transition_frame, transition_layers, uses_slide_parts};

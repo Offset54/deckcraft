@@ -1,7 +1,7 @@
 //! SlideCraft's Phase 3 canvas data in `.pptx` (`sc:canvas`, one extension on a shape's
 //! `p:cNvPr`): frames, auto layout, constraints, editable booleans, vector networks, Display P3
 //! colours, the effects DrawingML has no markup for, and (Phase 5) the stable node id Smart
-//! Animate matches layers by. PowerPoint ignores the extension and
+//! Animate matches layers by, polls and alignment scales, and prototype links' animations. PowerPoint ignores the extension and
 //! shows the nearest static result, which the writer arranges:
 //!
 //! - members of frames and auto layout frames are written at their resolved boxes;
@@ -71,6 +71,13 @@ pub struct CanvasExt {
     /// The stable node id of a shape copied with its slide (Phase 5, Smart Animate).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub node: Option<u32>,
+    /// A poll or alignment scale (Phase 5; its members are written as they are drawn, so
+    /// PowerPoint shows the results so far).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interactive: Option<Box<deckcraft_model::interactive::Interactive>>,
+    /// A prototype link's animation (Phase 5; the link itself is the shape's slide link).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proto: Option<deckcraft_model::interactive::ProtoLink>,
 }
 
 impl CanvasExt {
@@ -96,6 +103,8 @@ impl CanvasExt {
             instance: s.instance.clone(),
             main_of: s.main_of,
             node: s.node,
+            interactive: s.interactive.clone(),
+            proto: s.proto.clone(),
         };
         (e != CanvasExt::default()).then_some(e)
     }
@@ -133,6 +142,13 @@ impl CanvasExt {
         s.instance = self.instance.clone();
         s.main_of = self.main_of;
         s.node = self.node;
+        s.interactive = self
+            .interactive
+            .as_deref()
+            .filter(|_| matches!(s.kind, deckcraft_model::ShapeKind::Group { .. }))
+            .map(|i| Box::new(i.clone().sanitized()));
+        // A prototype link animates a slide link; without one (PowerPoint dropped it) it is gone.
+        s.proto = self.proto.clone().filter(|_| matches!(s.click.as_ref().map(|c| &c.action), Some(deckcraft_model::text::Action::Slide { .. })));
         s.bindings = self.bindings.iter().copied().take(deckcraft_model::variables::MAX_BINDINGS).collect();
         if !self.color_vars.is_empty() {
             let vars = &self.color_vars;

@@ -69,6 +69,9 @@ const QUERIES: &[&str] = &[
     "transition.smartPairs",
     // How a talk keeps to its plan, for the presenter view (Phase 5).
     "show.pace",
+    // Interactive slides (Phase 5): the Labs flag and a poll's or scale's results.
+    "labs.get",
+    "interactive.results",
     "animation.list",
     // Checks.
     "review.accessibility",
@@ -152,6 +155,8 @@ const NOT_UNDO_STEPS: &[&str] = &[
     "review.compare",
     "review.reject",
     "review.endCompare",
+    // Labs (Phase 5): a session preference, like the other preferences, not part of the deck.
+    "labs.set",
     // Media playback.
     "media.play",
     "media.pause",

@@ -94,3 +94,32 @@ fn the_talk_target_rides_in_show_properties() {
     let q = deckcraft_pptx::import(&deckcraft_pptx::export(&p).expect("export")).expect("import");
     assert_eq!(q.show.target_secs, None);
 }
+
+#[test]
+fn polls_and_prototype_links_survive_and_degrade_to_what_powerpoint_can_show() {
+    let mut s = deckcraft_engine::Session::with_new();
+    s.execute("slide.new", &serde_json::json!({"layout": "blank"})).expect("slide");
+    s.execute("labs.set", &serde_json::json!({"interactive": true})).expect("labs");
+    let poll = s.execute("interactive.poll", &serde_json::json!({"question": "Coffee?", "options": ["Yes", "No"]})).expect("poll")["id"].clone();
+    s.execute("interactive.vote", &serde_json::json!({"id": poll, "choice": 1})).expect("vote");
+    let r = s.execute("shape.insert", &serde_json::json!({"preset": "rect", "rect": [20, 20, 80, 40]})).expect("rect")["id"].clone();
+    s.execute("interactive.link", &serde_json::json!({"ids": [r], "slide": 0})).expect("link");
+    let p = (*s.doc().expect("doc").doc).clone();
+    let bytes = deckcraft_pptx::export(&p).expect("export");
+    let xml = slide_xml(&bytes, 2);
+    // PowerPoint sees the results as shapes, and the link as a slide jump.
+    assert!(xml.contains("Coffee?") && xml.contains("1 · 100%"), "{xml}");
+    assert!(xml.contains("ppaction://hlinksldjump"), "{xml}");
+    let q = deckcraft_pptx::import(&bytes).expect("import");
+    let all = |sl: &deckcraft_model::Slide| {
+        let mut v = vec![];
+        deckcraft_model::walk(&sl.shapes, &mut |x, _| v.push(x.clone()));
+        v
+    };
+    let shapes = all(&q.slides[1]);
+    let back = shapes.iter().find(|x| x.interactive.is_some()).expect("the poll");
+    assert_eq!(back.interactive.as_ref().map(|i| i.votes.clone()), Some(vec![1, 0]));
+    assert!(back.children().iter().any(|c| c.name == "Option 1"));
+    let linked = shapes.iter().find(|x| x.proto.is_some()).expect("the link");
+    assert_eq!(linked.proto.as_ref().map(|p| p.animation.as_str()), Some("smartAnimate"));
+}

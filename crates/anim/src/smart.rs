@@ -221,6 +221,12 @@ impl Smart<'_> {
 /// animations, hidden media) stay out of the frame.
 pub fn smart_frame(pres: &Presentation, a: &Slide, b: &Slide, t: f64, hidden_b: &dyn Fn(ShapeId) -> bool) -> MorphFrame {
     let option = b.transition.as_ref().map(|tr| tr.option.as_str()).unwrap_or("");
+    smart_frame_eased(pres, a, b, option, t, hidden_b)
+}
+
+/// [`smart_frame`] with the easing `option` given rather than read from `b`'s transition (a
+/// prototype link's Smart Animate).
+pub fn smart_frame_eased(pres: &Presentation, a: &Slide, b: &Slide, option: &str, t: f64, hidden_b: &dyn Fn(ShapeId) -> bool) -> MorphFrame {
     let t = clampf(t, 0.0, 1.0, 0.0);
     let m = smart_ease(option, t);
     let s = clampf(m, 0.0, 1.0, 0.0);
@@ -243,6 +249,15 @@ pub fn is_shape_transition(kind: &str) -> bool {
 pub fn shape_frame(pres: &Presentation, a: &Slide, b: &Slide, t: f64, hidden_b: &dyn Fn(ShapeId) -> bool) -> MorphFrame {
     match b.transition.as_ref().map(|tr| tr.kind.as_str()) {
         Some("smartAnimate") => smart_frame(pres, a, b, t, hidden_b),
+        _ => crate::morph_frame(pres, a, b, t, hidden_b),
+    }
+}
+
+/// The frame of shape-by-shape transition `kind` with `option` from `a` to `b`, whatever `b`'s
+/// own transition is (the show plays a prototype link's animation this way).
+pub fn shape_frame_as(pres: &Presentation, a: &Slide, b: &Slide, kind: &str, option: &str, t: f64, hidden_b: &dyn Fn(ShapeId) -> bool) -> MorphFrame {
+    match kind {
+        "smartAnimate" => smart_frame_eased(pres, a, b, option, t, hidden_b),
         _ => crate::morph_frame(pres, a, b, t, hidden_b),
     }
 }

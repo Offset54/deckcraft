@@ -99,6 +99,9 @@ pub struct Show {
     notes_px: f32,
     /// Rehearse Timings' clock (pause, repeat, each slide's time over its visits).
     pub(crate) rehearsal: Option<deckcraft_anim::Rehearsal>,
+    /// The transition the next slide change plays instead of the slide's own (a prototype
+    /// link's animation): kind, option, seconds.
+    pub(crate) next_transition: Option<(String, String, f64)>,
     last_move: f64,
     /// The last trackpad flick or mouse-wheel notch, so one gesture turns one page.
     last_swipe: f64,
@@ -262,6 +265,7 @@ impl Show {
             timer: PresenterTimer::start(0.0),
             notes_px: NOTES_DEFAULT,
             rehearsal: None,
+            next_transition: None,
             last_move: 0.0,
             last_swipe: f64::NEG_INFINITY,
             ended: false,
@@ -520,12 +524,17 @@ impl Show {
                 // Going back plays the transition the slide left behind came in with, reversed
                 // (#1531); a queued Back that a later step overtook keeps the forward one.
                 let back = self.state.backward && self.state.slide == i && from.is_some_and(|f| f != i);
-                let (kind, option, dur) = doc
-                    .slides
-                    .get(if back { from.unwrap_or(i) } else { i })
-                    .and_then(|s| s.transition.as_ref())
-                    .map(|t| (t.kind.clone(), t.option.clone(), t.duration_ms as f64 / 1000.0))
-                    .unwrap_or(("none".into(), String::new(), 0.0));
+                let own = || {
+                    doc.slides
+                        .get(if back { from.unwrap_or(i) } else { i })
+                        .and_then(|s| s.transition.as_ref())
+                        .map(|t| (t.kind.clone(), t.option.clone(), t.duration_ms as f64 / 1000.0))
+                        .unwrap_or(("none".into(), String::new(), 0.0))
+                };
+                let (kind, option, dur) = match self.next_transition.take() {
+                    Some(t) if !back => t,
+                    _ => own(),
+                };
                 // Morph and Smart Animate need no reversing: one from the old slide to the new
                 // one is the reversed one.
                 let reverse = back && !deckcraft_anim::is_shape_transition(&kind);

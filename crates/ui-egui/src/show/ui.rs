@@ -288,8 +288,22 @@ fn handle_clicks(app: &mut SlideApp, ui: &mut Ui, show: &mut Show, f: &Fr, out: 
         } else {
             // A shape with an action or a triggered animation, or the background.
             let none = Under::default();
+            let labs = app.session.prefs.labs_interactive;
+            if let Some((poll, choice)) = under.as_ref().filter(|_| labs).and_then(|u| super::media::interactive_hit(doc, show.state.slide, u)) {
+                // Labs: a click on a poll's option or a scale's step is a vote, kept in the deck.
+                let _ = app.run("interactive.vote", json!({"id": poll, "choice": choice + 1}));
+                return pointing;
+            }
+            let proto = under.as_ref().filter(|_| labs).and_then(|u| super::media::proto_hit(doc, show.state.slide, u));
             match show.click_slide(doc, under.as_ref().unwrap_or(&none), now) {
-                Click::Show(a) => out.actions.push(a),
+                Click::Show(a) => {
+                    // Labs: a prototype link goes there with its own animation.
+                    if let (ShowAction::Slide(_), Some(p)) = (&a, proto) {
+                        let (kind, option, secs) = p.transition();
+                        show.next_transition = Some((kind.to_string(), option.to_string(), secs));
+                    }
+                    out.actions.push(a)
+                }
                 Click::Open(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),
                 Click::Exit => out.keep = false,
                 Click::Animated | Click::None => {}
@@ -457,7 +471,7 @@ fn draw_transition(show: &mut Show, f: &Fr, sl: &Sl, painter: &egui::Painter, te
             tr.from
                 .and_then(|i| doc.slides.get(i).map(|a| (i, a)))
                 .zip(doc.slides.get(idx))
-                .map(|((i, a), b)| (i, deckcraft_anim::shape_frame(doc, a, b, p, &hidden_b)))
+                .map(|((i, a), b)| (i, deckcraft_anim::shape_frame_as(doc, a, b, &tr.kind, &tr.option, p, &hidden_b)))
         }
         _ => None,
     };

@@ -1416,3 +1416,56 @@ fn the_presenter_pace_reads_the_plan() {
     session.execute("show.target", &json!({"none": true})).unwrap();
     assert!(super::presenter::pace_line(&session.active().unwrap().doc, 0, 1.0, 1.0).is_none());
 }
+
+/// Phase 5 (Labs): a click on a poll's option in the show is a vote kept in the deck, and a
+/// prototype link goes to its slide with its own animation. With Labs off a click advances.
+#[test]
+fn a_click_on_a_poll_option_votes_and_a_prototype_link_animates() {
+    let mut session = deckcraft_engine::Session::with_new();
+    session.execute("labs.set", &json!({"interactive": true})).unwrap();
+    session.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+    session.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+    session.execute("slide.go", &json!({"index": 0})).unwrap();
+    let poll = session.execute("interactive.poll", &json!({"question": "Q", "options": ["A", "B"], "rect": [100, 100, 500, 300]})).unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let link = session.execute("shape.insert", &json!({"preset": "rect", "rect": [700, 400, 120, 60]})).unwrap()["id"].as_u64().unwrap();
+    session.execute("interactive.link", &json!({"ids": [link], "slide": 2, "animation": "dissolve", "duration": 500})).unwrap();
+    let option_b = {
+        let doc = &session.active().unwrap().doc;
+        let sh = doc.slides[0].shape(deckcraft_model::ShapeId(poll as u32)).unwrap();
+        let row = sh.children().iter().find(|c| c.name == "Option 2").unwrap().xfrm.unwrap();
+        (row.x + row.w / 2.0, row.y + row.h / 2.0)
+    };
+    let mut app = SlideApp::new(session, crate::Services::default());
+    app.ui.presenter_view = false;
+    let mut harness = egui_kittest::Harness::builder().with_size(vec2(1000.0, 700.0)).with_step_dt(1.0 / 60.0).build_ui_state(
+        |ui, app: &mut SlideApp| {
+            app.logic(ui.ctx());
+            app.ui(ui);
+        },
+        app,
+    );
+    harness.run_steps(3);
+    harness.state_mut().start_show(0, false);
+    harness.run_steps(5);
+    let doc = harness.state().session.active().unwrap().doc.clone();
+    let srect = super::render::fit(Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 700.0)), &doc);
+    let k = srect.width() / doc.slide_size.width as f32;
+    let at = |x: f64, y: f64| pos2(srect.min.x + x as f32 * k, srect.min.y + y as f32 * k);
+    harness.event(egui::Event::PointerMoved(at(option_b.0, option_b.1)));
+    harness.run_steps(2);
+    click_at(&mut harness, at(option_b.0, option_b.1));
+    harness.run_steps(3);
+    let votes = harness.state_mut().session.execute("interactive.results", &json!({"id": poll})).unwrap()["votes"].clone();
+    assert_eq!(votes, json!([0, 1]), "the click voted for B");
+    assert_eq!(harness.state().show.as_ref().unwrap().state.slide, 0, "and did not advance");
+    harness.event(egui::Event::PointerMoved(at(760.0, 430.0)));
+    harness.run_steps(2);
+    click_at(&mut harness, at(760.0, 430.0));
+    harness.run_steps(1);
+    let show = harness.state().show.as_ref().unwrap();
+    assert_eq!(show.state.slide, 2, "the link went to slide 3");
+    let tr = show.trans.as_ref().expect("a transition");
+    assert_eq!((tr.kind.as_str(), tr.dur), ("fade", 0.5), "with the link's animation, not the slide's own");
+}

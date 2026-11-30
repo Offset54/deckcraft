@@ -1403,6 +1403,10 @@ fn dlg_preferences(app: &mut SlideApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         // unnamed input in egui 0.37's accessibility tree.
         let _ = ui.add(egui::TextEdit::singleline(&mut app.session.prefs.author)).labelled_by(label.id);
     });
+    ui.add_space(8.0);
+    ui.label(egui::RichText::new("Labs").font(theme::bold(13.0)));
+    ui.checkbox(&mut app.session.prefs.labs_interactive, "Interactive slides (polls, scales, prototype links)")
+        .on_hover_text("Insert ▸ Interactive, and votes and prototype animations in the slide show. Still being tried out.");
     let (ok, cancel) = buttons(ui, "Done");
     if cancel {
         restore_preferences(app, d);
