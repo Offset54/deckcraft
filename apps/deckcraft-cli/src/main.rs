@@ -236,6 +236,7 @@ fn bench(args: &[String]) -> Result<(), String> {
         Ok(())
     })?;
     steps.insert(1, ("render all slides (1×)", render_all));
+    steps.extend(bench_transitions(&doc, runs, &opts)?);
     let (edit_steps, undo_bytes) = bench_edits(&doc, &name, runs)?;
     steps.extend(edit_steps);
     let peak = peak_rss_mib();
@@ -270,6 +271,59 @@ fn bench(args: &[String]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Transition frames (SlideCraft Phase 5): for every slide that comes in with Smart Animate or
+/// Morph, the median time of matching its layers and building one frame, and of building and
+/// drawing the frame halfway through at 1× (what the show does each frame); the medians and the
+/// slowest over those slides. (Picture transitions such as Fade are drawn by the show on the GPU
+/// from two cached slide textures, which this headless bench cannot time.)
+fn bench_transitions(
+    doc: &deckcraft_engine::model::Presentation,
+    runs: usize,
+    opts: &deckcraft_engine::render::RenderOpts,
+) -> Result<Vec<Timing>, String> {
+    use deckcraft_engine::render;
+    let mut out = vec![];
+    for (kind, build_label, draw_label, slowest_label) in [
+        ("smartAnimate", "Smart Animate: match+build", "Smart Animate frame (1×)", "Smart Animate slowest"),
+        ("morph", "Morph: match+build", "Morph frame (1×)", "Morph frame slowest"),
+    ] {
+        let mut build = vec![];
+        let mut draw = vec![];
+        for i in 1..doc.slides.len() {
+            let (Some(a), Some(b)) = (doc.slides.get(i - 1), doc.slides.get(i)) else { continue };
+            if b.transition.as_ref().is_none_or(|t| t.kind != kind) {
+                continue;
+            }
+            build.push(time_ms(runs, || {
+                deckcraft_anim_frame(doc, a, b);
+                Ok(())
+            })?);
+            draw.push(time_ms(runs, || {
+                render::render_transition(doc, i, 0.5, opts);
+                Ok(())
+            })?);
+        }
+        if draw.is_empty() {
+            continue;
+        }
+        let median = |v: &[(f64, f64)]| {
+            let mut m: Vec<f64> = v.iter().map(|x| x.0).collect();
+            m.sort_by(f64::total_cmp);
+            m.get(m.len() / 2).copied().unwrap_or(0.0)
+        };
+        let slowest = |v: &[(f64, f64)]| v.iter().map(|x| x.0).fold(0.0, f64::max);
+        out.push((build_label, (median(&build), slowest(&build))));
+        out.push((draw_label, (median(&draw), slowest(&draw))));
+        out.push((slowest_label, (slowest(&draw), slowest(&draw))));
+    }
+    Ok(out)
+}
+
+/// One Smart Animate or Morph frame halfway from `a` to `b`, without drawing it.
+fn deckcraft_anim_frame(doc: &deckcraft_engine::model::Presentation, a: &deckcraft_engine::model::Slide, b: &deckcraft_engine::model::Slide) {
+    let _ = deckcraft_engine::render::shape_frame(doc, a, b, 0.5, &|_| false);
 }
 
 /// Editing costs: moving one shape (one undo step), undoing it, and a change that restyles every

@@ -1314,6 +1314,7 @@ dependencies = [
 name = "deckcraft-mcp"
 version = "0.19.0"
 dependencies = [
+ "deckcraft-anim",
  "deckcraft-engine",
  "deckcraft-format",
  "deckcraft-model",

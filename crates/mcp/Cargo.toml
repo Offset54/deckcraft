@@ -17,3 +17,4 @@ log = { workspace = true }
 [dev-dependencies]
 deckcraft-model = { workspace = true }
 deckcraft-format = { workspace = true }
+deckcraft-anim = { workspace = true }

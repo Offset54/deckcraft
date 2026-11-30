@@ -83,6 +83,24 @@ allowlist), so nothing was lifted.
 | Layout library (34 layouts) | FigCraft templates (none for slides); the brief's list | Built here (`crate::library`; `slide.fromLibrary`, `slide.library`; Assets pane ▸ Layouts): frames with auto layout, kit variables bound to font sizes, gaps, padding and radii, kit colours, and nine library components (stat card with Small/Large variants, feature card, quote, person, step, agenda item, logo, price tier with Default/Highlight variants, check item) added to the deck on first use. Text boxes size to their text (`library_fit`), and the design pass does the same for instances it rebuilds, so layouts reflow when the words or the theme's fonts change | Recon §4.2 suggested placing placeholders in auto layout frames on master layouts. PowerPoint keeps placeholders at the top level of a layout, and the frames that make the layouts reflow are groups, so the library makes slide content on the Blank layout instead (decision for the owner, report §5). Pictures are gradient stand-ins: the repository ships no photographs |
 | Tidy up | FigCraft's Tidy up (selection → evenly spaced grid) | Re-implemented (`arrange.tidy`): rows found from the objects' vertical centres, each row left to right, the gap from the median of the gaps (or given), then one undo step of `frame.create` + reordering + `layout.set` grid with hug columns | Uses Phase 3's frames and auto layout, so the result stays tidy as members change |
 
+## Phase 5: Presenting (2026-11-30)
+
+`storytold/craft-libs` was checked first (AGENTS.md "Shared libraries"): it has no animation,
+show or prototyping crate. FigCraft's Smart Animate and prototyping connections live in its
+`imbl`-based document (MPL-2.0, outside the allowlist), so they were the behavioural reference
+only. Everything below is re-implemented against the host model, as decision 002 says.
+
+| Item | Source considered | Decision | Why |
+|---|---|---|---|
+| Smart Animate | FigCraft Smart Animate (layers matched by name within their parents) | Re-implemented in `deckcraft_anim::smart` next to the host's Morph: layers matched level by level by stable node id, then layer name, then Morph's own fallbacks (same text, same preset geometry); matched unrotated groups and frames whose child space is their box are opened, their own box drawn as an empty frame and their members matched in turn. Easing options; `bouncy` overshoots | Reuses Morph's frame builder (colour blends, crop and outline morphs, word morphs) and the renderer's `render_blend`, so Smart Animate draws exactly as Morph does, shape by shape. Morph itself is unchanged for decks that use it |
+| Stable node ids | FigCraft node ids (stable across duplication within a file) | `Shape::node`: `slide.duplicate` gives each copy the node of the shape it was copied from (`Shape::node_id`); every shape still has its own deck-wide id | Ids are deck-wide in the host, so the copy cannot keep its source's id; the node is what "the same layer" means across slides. Component instances rebuild their members, so those match by layer name (variant switches keep layer names) |
+| Smart Animate in `.pptx` | — | PowerPoint's Morph (Objects) plus a slide extension (`sc:transition`) that restores Smart Animate; nodes in `sc:canvas` | PowerPoint plays the closest effect it has. A Morph that PowerPoint replaced with something else stays what PowerPoint made it |
+| Rehearse Timings | The host's rehearsal (one `transition.timing` per slide, no pause) | Kept, with a clock of its own (`deckcraft_anim::Rehearsal`: Pause, Repeat, a slide's visits add up) and one undo step for every slide's time (`show.rehearsal`) | Same behaviour where nothing is paused; undoing a rehearsal no longer takes one undo per slide |
+| Talk length and pace | — | `ShowSettings::target_secs` (`show.target`), `deckcraft_anim::{plan, pace}` and `show.pace`; the presenter view shows the target, the time left and ahead/behind | The plan is the rehearsed times, the target shared among slides without one. In `.pptx` as an `sc:talkTarget` extension of `p:showPr` |
+| Polls and alignment scales | FigCraft has none; Figma Slides' live polls and alignment scales (observed behaviour) | `deckcraft_model::interactive`: the data on a frame (`Shape::interactive`), its members made from it (question, rows of bars or columns of steps); `interactive.*` commands; votes by click in the show, kept in the deck | Members are ordinary shapes, so every renderer, export and PowerPoint show the results so far without new drawing code |
+| Prototype links | FigCraft prototyping connections (on click → navigate, with an animation) | A shape's ordinary slide link (`Shape::click`) plus `Shape::proto` (instant, dissolve or Smart Animate, and a duration); the show plays that animation instead of the slide's own | PowerPoint follows the plain link. On-hover and after-delay triggers are not done |
+| Labs flag | — | `Prefs::labs_interactive` (`labs.set`, Preferences ▸ Labs), off by default: the interactive commands are disabled and the show neither votes nor plays prototype animations | The brief asks for interactive slides behind a flag; a session preference keeps decks the same whether the flag is on or off |
+
 ## Attribution carried over
 
 None in Phase 1: no code or asset was copied from FigCraft, DesignCraft or `craft-libs`. The new
@@ -93,3 +111,5 @@ from DesignCraft's `crates/compose/src/breaker.rs` at `d3190ef` (MIT OR Apache-2
 2026 ArtCraft Team and the DesignCraft contributors); `NOTICE` carries that line. The US English hyphenation
 dictionary and patterns come in through the `craft-text` dependency and are listed in
 `ATTRIBUTION.md` under "Bundled through dependencies".
+
+Phase 5: nothing copied. The sample deck and its pictures are contributor-original (`ATTRIBUTION.md`).

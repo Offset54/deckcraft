@@ -142,3 +142,51 @@ fn a_slide_renders_the_same_twice() {
         assert_eq!(d.differing, 0, "slide {} drew differently the second time", i + 1);
     }
 }
+
+/// Smart Animate frames (Phase 5): for every slide that comes in with Smart Animate, the frame
+/// halfway through, compared with `samples/golden/<deck>-transitions/slide-NN-mid.png`. Only
+/// decks that use Smart Animate have such pictures, so the earlier decks' pictures are untouched.
+#[test]
+fn smart_animate_frames_render_like_their_golden_pictures() {
+    if !fonts_embedded() {
+        assert!(option_env!("CRAFT_FONTS_REQUIRED").is_none(), "CRAFT_FONTS_REQUIRED is set but Inter is not embedded");
+        eprintln!("golden: skipped, this build has no craft-fonts (set CRAFT_FONTS_DIR)");
+        return;
+    }
+    let bless = std::env::var_os("DECKCRAFT_BLESS_GOLDEN").is_some();
+    let now = DateTime { year: 2026, month: 1, day: 2, hour: 9, minute: 30, second: 0 };
+    let mut failures = vec![];
+    let mut checked = 0;
+    for (deck, doc) in decks() {
+        let smart: Vec<usize> =
+            (1..doc.slides.len()).filter(|i| doc.slides[*i].transition.as_ref().is_some_and(|t| t.kind == "smartAnimate")).collect();
+        if smart.is_empty() {
+            continue;
+        }
+        let dir = golden_dir(&format!("{deck}-transitions"));
+        if bless {
+            std::fs::create_dir_all(&dir).unwrap();
+        }
+        for i in smart {
+            let img = deckcraft_engine::render::render_transition(&doc, i, 0.5, &RenderOpts { scale: SCALE, now: Some(now), ..Default::default() });
+            let path = dir.join(format!("slide-{:02}-mid.png", i + 1));
+            if bless {
+                std::fs::write(&path, img.to_png()).unwrap();
+            }
+            let Some(stored) = std::fs::read(&path).ok().and_then(|b| decode_png(&b)) else {
+                failures.push(format!("{}: missing or unreadable; run with DECKCRAFT_BLESS_GOLDEN=1", path.display()));
+                continue;
+            };
+            checked += 1;
+            let result = compare(&img, &stored, Tolerance::SLIDE.channel);
+            if !result.as_ref().is_ok_and(|d| d.within(Tolerance::SLIDE)) {
+                let out = failure_dir(&format!("{deck}-transitions"));
+                std::fs::create_dir_all(&out).unwrap();
+                std::fs::write(out.join(format!("slide-{:02}-mid.png", i + 1)), img.to_png()).unwrap();
+                failures.push(format!("{deck} Smart Animate into slide {} differs; render in {}", i + 1, out.display()));
+            }
+        }
+    }
+    assert!(checked > 0, "no Smart Animate frames were compared");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

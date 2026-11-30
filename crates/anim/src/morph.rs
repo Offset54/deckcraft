@@ -216,9 +216,10 @@ pub(crate) fn box_of(ctx: Option<&Ctx>, s: &Shape) -> Option<Xfrm> {
     }
 }
 
-/// The content of a shape apart from what Morph interpolates (identity, box and fill).
+/// The content of a shape apart from what Morph interpolates (identity, box and fill). The
+/// stable node is identity too: a duplicated shape is the same content as its source.
 fn content(s: &Shape) -> Shape {
-    Shape { id: ShapeId(0), name: String::new(), xfrm: None, fill: None, ..s.clone() }
+    Shape { id: ShapeId(0), name: String::new(), xfrm: None, fill: None, node: None, ..s.clone() }
 }
 
 /// Whether two shapes differ in their geometry only, and it is drawn as an outline (shapes,

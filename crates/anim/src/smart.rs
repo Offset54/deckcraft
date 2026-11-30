@@ -165,7 +165,8 @@ fn pair_level(la: &[Shape], lb: &[Shape], depth: usize, out: &mut Vec<SmartPair>
     }
 }
 
-/// An opened group drawn on its own: the group with no members, its child space its box.
+/// An opened group drawn on its own: the group with no members on box `x` (the box at this
+/// moment), its child space that box, so the two ends of a pair differ only in what changed.
 fn shell(s: &Shape, x: Option<Xfrm>) -> Shape {
     let child = x.or(s.xfrm).unwrap_or_default();
     Shape { xfrm: x, kind: ShapeKind::Group { children: Vec::new(), child }, ..s.clone() }
@@ -205,7 +206,7 @@ impl Smart<'_> {
                 (_, xb) => xb,
             };
             if p.opened {
-                fb.pair(self.ca.as_ref(), self.cb.as_ref(), &shell(sa, xa), &shell(sb, xb), (xa, xb, x));
+                fb.pair(self.ca.as_ref(), self.cb.as_ref(), &shell(sa, x), &shell(sb, x), (xa, xb, x));
                 self.level(fb, sa.children(), sb.children());
             } else {
                 fb.pair(self.ca.as_ref(), self.cb.as_ref(), sa, sb, (xa, xb, x));

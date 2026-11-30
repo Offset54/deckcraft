@@ -177,3 +177,19 @@ fn deep_and_hostile_trees_stay_bounded() {
     let f = smart_frame(&pres(), &smart_slide(vec![bad.clone()], "bouncy"), &smart_slide(vec![bad], "bouncy"), 0.9, &|_| false);
     assert_eq!(f.shapes.len(), 1);
 }
+
+#[test]
+fn a_duplicated_layer_that_only_moved_stays_solid() {
+    // The copy differs from its source only in id, node and box: it moves at full opacity
+    // instead of cross-fading (found on the Phase 5 sample's frames).
+    let row = Xfrm::new(100.0, 100.0, 340.0, 70.0);
+    let col = Xfrm::new(100.0, 100.0, 120.0, 190.0);
+    let a = smart_slide(vec![frame(1, "Stack", row, vec![rect(2, "One", 110.0, 110.0)])], "");
+    let mut one = rect(12, "One", 110.0, 170.0);
+    one.node = Some(2);
+    let mut f = frame(11, "Stack", col, vec![one]);
+    f.node = Some(1);
+    let m = smart_frame(&pres(), &a, &smart_slide(vec![f], ""), 0.5, &|_| false);
+    assert_eq!(m.shapes.len(), 2, "one shell and one member, no cross-fading copies: {:?}", m.shapes.iter().map(|s| &s.0.name).collect::<Vec<_>>());
+    assert!(m.opacity.is_empty());
+}
