@@ -1,6 +1,9 @@
 # Fallback: fork craft-libs for the extension slots
 
-> **Status:** prepared 2026-11-23, not started. Start it only if the deadline in
+> **Status:** prepared 2026-11-23; updated 2026-11-30: the fork exists, `slidecraft/ext-slots`
+> carries the patch on `8fa4db6`, and the owner chose to point **every** craft-libs crate on
+> upstream's pin at the fork (§3.2), not five. The upstream merge (§3) still waits for the
+> 2026-12-14 check. Before that, it was Start it only if the deadline in
 > [`decision 004`](../decisions/004-upstream-merge-deferred.md) (2026-12-14) passes without the
 > slots in `storytold/craft-libs`. Creating the fork repository is a step for the owner (§1).
 
@@ -27,7 +30,8 @@ day, the owner decides whether to wait a little longer or fork.
   it in a session, because it creates a new remote.
 - Add the fork to this environment's GitHub access, so sessions can push to it.
 - Branch **`slidecraft/ext-slots`** from the revision upstream DeckCraft `main` pins for its
-  PPTX crates on that day (on 2026-11-23: `8048f8ef92da80fb3ce5a056d59ca591ee66faf1`). Forking
+  PPTX crates on that day (on 2026-11-23: `8048f8ef92da80fb3ce5a056d59ca591ee66faf1`; on
+  2026-11-30: `8fa4db64a9bb943520259ea95331a303ba788f21`, which the branch uses). Forking
   from upstream's pin, not craft-libs `main`, keeps the rest of craft-libs exactly as upstream
   DeckCraft tests it.
 
@@ -51,17 +55,24 @@ Estimated size: about 150 lines plus tests. Run craft-libs' own CI for the touch
 ## 3. Point SlideCraft at the fork (in `Offset54/deckcraft`, during the upstream merge)
 
 1. Merge upstream DeckCraft `main`; resolve the conflicts listed in decision 004.
-2. In the workspace `Cargo.toml`, change **five** dependency lines, the ones upstream pins
-   together for PPTX (`craft-opc`, `craft-cfb`, `craft-xml`, `craft-drawingml`, `craft-pptx`),
-   to `git = "https://github.com/Offset54/craft-libs", rev = "<fork commit>"`. Keep `version`.
-   - Why all five: `craft-pptx` uses the other four from its own workspace. If any of them came
-     from a different source, the app would see two incompatible `craft-drawingml` types and
-     `crates/pptx/src/convert.rs` would not compile.
+2. In the workspace `Cargo.toml`, point **every** craft-libs dependency that upstream pins at
+   its PPTX revision at the fork: `git = "https://github.com/Offset54/craft-libs", rev = "<fork
+   commit>"`, keeping each `version`. On 2026-11-30 that is 20 crates at `8fa4db6`: craft-audio,
+   cfb, deckcraft-format, drawingml, host, keymap, mcp-server, media, metafile, mime, opc, pdf,
+   pptx, rtf, theme, ui, update, video, window and xml. A crate upstream pins at another
+   revision (`craft-nightly`) stays where it is.
+   - Why all of them (owner's choice, 2026-11-30): craft-libs' rules ask apps to take all
+     craft-libs crates at one `rev`. With only the five PPTX crates on the fork, crates such as
+     `craft-zip` and `craft-testkit` would come in twice (once through the fork's `craft-opc`,
+     once through storytold's `craft-deckcraft-format`). The fork branch is upstream's pin plus
+     one commit, so every other crate is byte-for-byte what upstream DeckCraft tests.
    - Why edit the lines rather than add a `[patch]` section: the change is explicit, sits in one
-     place, leaves every other craft-libs crate on its own pin, and reverting it is the same five
-     lines.
-   - Check: `cargo tree -i craft-drawingml` names one package (with two copies it reports the
-     name as ambiguous), and `Cargo.lock` lists the five from the fork only.
+     place, and reverting it is the same lines.
+   - Check: `cargo tree -d` lists no craft-libs crate twice, and `Cargo.lock` names
+     `Offset54/craft-libs` for each of them and `storytold/craft-libs` for none but
+     `craft-nightly`.
+   - Taking craft-libs crates from outside storytold departs from a SHOULD in craft-libs'
+     `AGENTS.md` (rule 10). Say so, and why, in `docs/fork-patches.md`.
 3. In `crates/pptx/src/convert.rs`, map SlideCraft's fields into and out of the slots, using the
    element names and URIs Phase 2 already writes (`crates/pptx/src/opc.rs` on this branch):
    - `ParaProps.raw_ext`: `sc:typography` (composer, hyphenate, opticalMargin, snapToGrid,
@@ -102,7 +113,7 @@ Estimated size: about 150 lines plus tests. Run craft-libs' own CI for the touch
 ## 4. Keeping the fork small while it lives
 
 - When upstream DeckCraft bumps its craft-libs pin, rebase `slidecraft/ext-slots` onto the new
-  revision and bump the five lines. The patch is small, so this should be routine.
+  revision and bump the fork lines. The patch is small, so this should be routine.
 - Nothing else goes into the fork. Other craft-libs changes go upstream directly.
 - Offer the fork's commits upstream as pull requests as soon as the fork exists. The owner sends
   them, or approves a session sending them.
@@ -110,7 +121,7 @@ Estimated size: about 150 lines plus tests. Run craft-libs' own CI for the touch
 ## 5. Dropping the fork
 
 1. When `storytold/craft-libs` merges the slots (the same or a compatible design), point the
-   five lines back at `https://github.com/storytold/craft-libs` at a revision with the merge,
+   fork lines back at `https://github.com/storytold/craft-libs` at a revision with the merge,
    ideally the one upstream DeckCraft pins.
 2. If upstream named or shaped the slots differently, adjust only `convert.rs`. The file format
    SlideCraft writes doesn't change.
@@ -122,7 +133,7 @@ Estimated size: about 150 lines plus tests. Run craft-libs' own CI for the touch
 
 - **Drift.** Every upstream pin bump means a rebase. It stays small only if nothing else goes
   into the fork (§4).
-- **Lockfile churn** when the five lines move. Review `Cargo.lock` diffs for unrelated bumps, as
+- **Lockfile churn** when the fork lines move. Review `Cargo.lock` diffs for unrelated bumps, as
   Phase 2 did.
 - **CI** must reach `github.com/Offset54/craft-libs`. It's the same host as today's craft-libs
   dependencies, so no network change is expected.

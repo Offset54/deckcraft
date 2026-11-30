@@ -280,3 +280,31 @@ a claim, review and a merge, and then upstream DeckCraft would still have to mov
 - Not done: reading issue or pull request comments through the API (no API access to that
   repository here), and building or testing anything. Nothing was written to either craft-libs
   repository.
+
+## Update, later on 2026-11-30: owner's go-ahead and what was done
+
+The owner authorized posting, claiming, the patch, the upstream draft pull request, all fork
+crates (§3.2 now says every craft-libs crate on upstream's pin), and acting on the 2026-12-14
+check without asking. What happened:
+
+- **The "SlideCraft" mention in #778** is in a comment's inventory of DeckCraft:
+  "native .deckcraft/.slidecraft schema". It isn't about this fork. **DeckCraft itself was
+  called SlideCraft until 2026-10-06** (upstream `ROADMAP.md`: "Renamed SlideCraft to DeckCraft").
+  Upstream still opens `.slidecraft` files as legacy DeckCraft packages
+  (`crates/ui-egui/src/app/files.rs`, `docs/architecture.md`), and craft-libs'
+  `craft-deckcraft-format` recognises them (`legacy_slidecraft_packages_are_recognised`). This
+  collides with decision 001 (name SlideCraft, extension `.slidecraft`): upstream DeckCraft
+  would take a SlideCraft file for one of its own old files. That is an owner decision; nothing
+  was changed. (The link the owner gave, `Offset54/deckcraft#778`, doesn't exist; the issue is
+  `storytold/craft-libs#778`.)
+- **Posting the issue, claiming it and opening the pull request are blocked here.** This
+  session can't write to `storytold/craft-libs`: attaching it for writing was refused ("you need
+  push access to storytold/craft-libs"), and its GitHub tools reach only `Offset54/deckcraft` and
+  `Offset54/craft-libs`. Those three steps are the owner's, from their own account; the texts are
+  ready ([issue](craft-pptx-extension-slots.md), [pull request](craft-pptx-extension-slots-pr.md)).
+- **The patch** is on `Offset54/craft-libs`:
+  - `slidecraft/ext-slots`: upstream `8fa4db6` plus one commit, for SlideCraft.
+  - `pptx-ext-slots`: the same commit rebased onto craft-libs `main`, the head for the upstream
+    draft pull request.
+- **The 2026-12-14 check** is scheduled into this session (2026-12-14 19:23 UTC) to run §0 and
+  act on it.
