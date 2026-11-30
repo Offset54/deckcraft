@@ -13,3 +13,5 @@ mod phase3_sample;
 mod phase4_sample;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod phase5_sample;
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod phase6_sample;

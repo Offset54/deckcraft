@@ -201,9 +201,10 @@ impl SlideApp {
             "pptx" => ("pptx", "pptx", false),
             "outline" | "txt" => ("txt", "outline", false),
             "rtf" => ("rtf", "rtf", false),
-            // The native archive under its extension; the DeckCraft package for DeckCraft.
-            "slidecraft" => (deckcraft_model::brand::NATIVE_EXT, deckcraft_engine::cmd::file::ARCHIVE_FORMAT, false),
-            "deckcraft" => ("deckcraft", "deckcraft", false),
+            // The native format (the SlideCraft archive) under its extension.
+            "deckcraft" | "slidecraft" => (deckcraft_model::brand::NATIVE_EXT, deckcraft_engine::cmd::file::ARCHIVE_FORMAT, false),
+            // A copy for DeckCraft, which can't open the archive.
+            "deckcraftPackage" => ("deckcraft", "deckcraft", false),
             "gif" => ("gif", "gif", false),
             other => {
                 self.set_status(format!("{} can't export “{other}”", deckcraft_model::brand::NAME));

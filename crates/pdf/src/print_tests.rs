@@ -141,3 +141,12 @@ fn the_pdfx4_update_refuses_what_it_does_not_understand() {
     assert!(text(&bytes).contains("<xmp:MetadataDate>1970-01-01T00:00:00Z<"));
     assert!(export(&deck(1), &PdfOptions { created: Some(i64::MAX), ..with(Standard::PdfX4) }).is_ok());
 }
+
+#[test]
+fn cff_fonts_off_1000_units_stay_out_of_a_pdfa_text_layer() {
+    use super::print::archival_font;
+    assert!(!archival_font(b"OTTO\0\x0b", 64.0), "a CFF font at 64 units per em (GNU Unifont)");
+    assert!(archival_font(b"OTTO\0\x0b", 1000.0), "CFF at 1000 units");
+    assert!(archival_font(b"\0\x01\0\0", 2048.0), "TrueType outlines at any size");
+    assert!(archival_font(b"\0\x01\0\0", 64.0));
+}

@@ -117,3 +117,27 @@ fn write_the_fixtures_when_asked() {
         std::fs::write(std::path::Path::new(&dir).join("wide.idml"), crate::fixtures::wide_idml()).unwrap();
     }
 }
+
+/// Import time of 100 frames and 100 pages (`cargo test --release -p deckcraft-import
+/// import_timing -- --ignored --nocapture`); the Phase 6 report records it against its budget.
+#[test]
+#[ignore]
+fn import_timing() {
+    fn median(mut f: impl FnMut()) -> f64 {
+        let mut v: Vec<f64> = (0..9)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                f();
+                t.elapsed().as_secs_f64() * 1000.0
+            })
+            .collect();
+        v.sort_by(f64::total_cmp);
+        v[4]
+    }
+    let fig = crate::fixtures::fig_frames(100);
+    let idml = crate::fixtures::idml_pages(100);
+    assert_eq!(crate::fig::import(&fig).unwrap().presentation.slides.len(), 100);
+    assert_eq!(import(&idml).unwrap().presentation.slides.len(), 100);
+    println!("fig: {} KiB, 100 frames: {:.1} ms", fig.len() / 1024, median(|| drop(crate::fig::import(&fig).unwrap())));
+    println!("idml: {} KiB, 100 pages: {:.1} ms", idml.len() / 1024, median(|| drop(import(&idml).unwrap())));
+}

@@ -34,7 +34,8 @@ fn golden_dir(deck: &str) -> PathBuf {
     root().join("samples").join("golden").join(deck)
 }
 
-/// The decks to check, by name: the built-in sample, then each `samples/*.deckcraft` by file stem.
+/// The decks to check, by name: the built-in sample, then each `samples/*.deckcraft` and
+/// `samples/*.slidecraft` by file stem.
 fn decks() -> Vec<(String, Presentation)> {
     let mut s = Session::new();
     deckcraft_engine::sample::open_sample(&mut s).unwrap();
@@ -42,12 +43,13 @@ fn decks() -> Vec<(String, Presentation)> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(root().join("samples"))
         .unwrap()
         .map(|e| e.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|e| e == "deckcraft"))
+        .filter(|p| p.extension().is_some_and(|e| e == "deckcraft" || e == "slidecraft"))
         .collect();
     files.sort();
     for f in files {
         let name = f.file_stem().unwrap().to_string_lossy().to_string();
-        let doc = deckcraft_format::load(&std::fs::read(&f).unwrap()).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
+        // `.deckcraft` samples are DeckCraft packages; `.slidecraft` ones (Phase 6 on) archives.
+        let doc = deckcraft_format::archive::open(&std::fs::read(&f).unwrap()).unwrap_or_else(|e| panic!("{}: {e}", f.display())).presentation;
         out.push((name, doc));
     }
     out

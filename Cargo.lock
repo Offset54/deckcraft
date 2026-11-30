@@ -1402,6 +1402,7 @@ dependencies = [
  "deckcraft-anim",
  "deckcraft-engine",
  "deckcraft-format",
+ "deckcraft-import",
  "deckcraft-model",
  "deckcraft-render",
  "log",

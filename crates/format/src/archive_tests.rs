@@ -7,11 +7,11 @@ fn samples() -> Vec<(String, Vec<u8>)> {
     let mut out: Vec<(String, Vec<u8>)> = std::fs::read_dir(&dir)
         .unwrap()
         .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some_and(|e| e == "deckcraft"))
+        .filter(|p| p.extension().is_some_and(|e| e == "deckcraft" || e == "slidecraft"))
         .map(|p| (p.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read(&p).unwrap()))
         .collect();
     out.sort();
-    assert!(out.len() >= 5, "the Phase 1–5 sample decks: {out:?}", out = out.iter().map(|s| &s.0).collect::<Vec<_>>());
+    assert!(out.len() >= 6, "the Phase 1–6 sample decks: {out:?}", out = out.iter().map(|s| &s.0).collect::<Vec<_>>());
     out
 }
 
@@ -47,7 +47,7 @@ fn rebuilt(bytes: &[u8], edit: impl Fn(&str, Vec<u8>) -> Option<Vec<u8>>) -> Vec
 #[test]
 fn every_sample_deck_round_trips_losslessly() {
     for (name, bytes) in samples() {
-        let original = crate::load(&bytes).unwrap();
+        let original = open(&bytes).unwrap().presentation;
         let archive = save_as(&original, "test").unwrap();
         let opened = open(&archive).unwrap();
         assert!(opened.damaged.is_empty(), "{name}: {:?}", opened.damaged);
@@ -62,7 +62,7 @@ fn every_sample_deck_round_trips_losslessly() {
 
 #[test]
 fn every_sample_deck_opens_from_the_old_package_through_the_migration() {
-    for (name, bytes) in samples() {
+    for (name, bytes) in samples().into_iter().filter(|s| s.0.ends_with(".deckcraft")) {
         let opened = open(&bytes).unwrap();
         assert_eq!(opened.origin, Origin { kind: Kind::DeckCraftPackage, version: 0 }, "{name}");
         assert!(opened.origin.migrated());

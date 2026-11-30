@@ -190,6 +190,9 @@ pub struct Backstage {
     pub file_type: &'static str,
     pub handouts_per_page: u8,
     pub pdf_hidden: bool,
+    /// Export › Create PDF Document: the standard (`none`, `pdfx4` for print, `pdfa2b` for
+    /// archiving), as `file.export` takes it.
+    pub pdf_standard: &'static str,
     /// Export › Change File Type › PNG: leave the slide background out (#784).
     pub png_transparent: bool,
 }
@@ -216,6 +219,7 @@ impl Backstage {
             file_type: "pptx",
             handouts_per_page: 3,
             pdf_hidden: false,
+            pdf_standard: "none",
             png_transparent: false,
         }
     }

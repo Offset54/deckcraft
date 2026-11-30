@@ -371,14 +371,19 @@ pub fn sample_idml() -> Vec<u8> {
 /// An IDML package of one 960 × 540 pt page (16:9): a band, a headline, an embedded picture in a
 /// stroked frame, an oval, a rule and a story of two paragraphs.
 pub fn wide_idml() -> Vec<u8> {
+    idml_pages(1)
+}
+
+/// An IDML package of `n` pages like [`wide_idml`]'s, one spread and two stories each.
+pub fn idml_pages(n: usize) -> Vec<u8> {
+    let includes: String = (0..n)
+        .map(|k| format!("<idPkg:Spread src=\"Spreads/Spread_w{k}.xml\"/>\n<idPkg:Story src=\"Stories/Story_w{k}a.xml\"/>\n<idPkg:Story src=\"Stories/Story_w{k}b.xml\"/>\n"))
+        .collect();
     let designmap = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Document xmlns:idPkg="{IDPKG}" DOMVersion="18.0" Self="d" Name="Wide fixture">
 <idPkg:Graphic src="Resources/Graphic.xml"/>
-<idPkg:Spread src="Spreads/Spread_w1.xml"/>
-<idPkg:Story src="Stories/Story_w1.xml"/>
-<idPkg:Story src="Stories/Story_w2.xml"/>
-</Document>"#
+{includes}</Document>"#
     );
     let graphic = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -389,48 +394,71 @@ pub fn wide_idml() -> Vec<u8> {
 </idPkg:Graphic>"#
     );
     let png = craft_idml::value::base64_encode(CHECKER_PNG);
-    let spread = format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    let mut parts: Vec<(String, Vec<u8>)> =
+        vec![("designmap.xml".into(), designmap.into_bytes()), ("Resources/Graphic.xml".into(), graphic.into_bytes())];
+    for k in 0..n {
+        let spread = format!(
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <idPkg:Spread xmlns:idPkg="{IDPKG}" DOMVersion="18.0">
-<Spread Self="w1" PageCount="1" ItemTransform="1 0 0 1 0 0">
-<Page Self="wp1" Name="1" GeometricBounds="0 0 540 960" ItemTransform="1 0 0 1 0 -270"/>
-<Rectangle Self="wr1" Name="Band" FillColor="Color/Teal" FillTint="20" StrokeColor="Swatch/None" ItemTransform="1 0 0 1 0 0">{band}</Rectangle>
-<TextFrame Self="wt1" Name="Headline" ParentStory="w1s" ItemTransform="1 0 0 1 0 0">{head}</TextFrame>
-<Rectangle Self="wr2" Name="Photo" StrokeColor="Color/Ink" StrokeWeight="2" ItemTransform="1 0 0 1 0 0">{photo}<Image Self="wi1" ItemTransform="1 0 0 1 60 -110"><Properties><Contents>{png}</Contents></Properties></Image></Rectangle>
-<Oval Self="wo1" Name="Sun" FillColor="Color/Coral" ItemTransform="1 0 0 1 0 0">{sun}</Oval>
-<GraphicLine Self="wl1" Name="Rule" StrokeColor="Color/Teal" StrokeWeight="4" ItemTransform="1 0 0 1 0 0"><Properties><PathGeometry><GeometryPathType PathOpen="true"><PathPointArray>
+<Spread Self="w{k}" PageCount="1" ItemTransform="1 0 0 1 0 0">
+<Page Self="wp{k}" Name="{page}" GeometricBounds="0 0 540 960" ItemTransform="1 0 0 1 0 -270"/>
+<Rectangle Self="wr{k}" Name="Band" FillColor="Color/Teal" FillTint="20" StrokeColor="Swatch/None" ItemTransform="1 0 0 1 0 0">{band}</Rectangle>
+<TextFrame Self="wt{k}" Name="Headline" ParentStory="w{k}a" ItemTransform="1 0 0 1 0 0">{head}</TextFrame>
+<Rectangle Self="wq{k}" Name="Photo" StrokeColor="Color/Ink" StrokeWeight="2" ItemTransform="1 0 0 1 0 0">{photo}<Image Self="wi{k}" ItemTransform="1 0 0 1 60 -110"><Properties><Contents>{png}</Contents></Properties></Image></Rectangle>
+<Oval Self="wo{k}" Name="Sun" FillColor="Color/Coral" ItemTransform="1 0 0 1 0 0">{sun}</Oval>
+<GraphicLine Self="wl{k}" Name="Rule" StrokeColor="Color/Teal" StrokeWeight="4" ItemTransform="1 0 0 1 0 0"><Properties><PathGeometry><GeometryPathType PathOpen="true"><PathPointArray>
 <PathPointType Anchor="400 -60" LeftDirection="400 -60" RightDirection="400 -60"/>
 <PathPointType Anchor="900 -60" LeftDirection="900 -60" RightDirection="900 -60"/>
 </PathPointArray></GeometryPathType></PathGeometry></Properties></GraphicLine>
-<TextFrame Self="wt2" Name="Body" ParentStory="w2s" ItemTransform="1 0 0 1 0 0">{body}</TextFrame>
+<TextFrame Self="wu{k}" Name="Body" ParentStory="w{k}b" ItemTransform="1 0 0 1 0 0">{body}</TextFrame>
 </Spread>
 </idPkg:Spread>"#,
-        band = rect_path(0.0, -270.0, 960.0, 130.0),
-        head = rect_path(60.0, -232.0, 840.0, 60.0),
-        photo = rect_path(60.0, -110.0, 280.0, 280.0),
-        sun = rect_path(780.0, 40.0, 120.0, 120.0),
-        body = rect_path(400.0, -36.0, 360.0, 200.0),
-    );
-    let story = |id: &str, body: &str| {
-        format!(
-            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            page = k + 1,
+            band = rect_path(0.0, -270.0, 960.0, 130.0),
+            head = rect_path(60.0, -232.0, 840.0, 60.0),
+            photo = rect_path(60.0, -110.0, 280.0, 280.0),
+            sun = rect_path(780.0, 40.0, 120.0, 120.0),
+            body = rect_path(400.0, -36.0, 360.0, 200.0),
+        );
+        let story = |id: &str, body: &str| {
+            format!(
+                r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <idPkg:Story xmlns:idPkg="{IDPKG}" DOMVersion="18.0"><Story Self="{id}">{body}</Story></idPkg:Story>"#
-        )
+            )
+        };
+        let s1 = story(
+            &format!("w{k}a"),
+            r#"<ParagraphStyleRange><CharacterStyleRange PointSize="40" FontStyle="Bold" FillColor="Color/Ink"><Content>A page from an IDML package</Content></CharacterStyleRange></ParagraphStyleRange>"#,
+        );
+        let s2 = story(
+            &format!("w{k}b"),
+            r#"<ParagraphStyleRange><CharacterStyleRange PointSize="20" FillColor="Color/Ink"><Content>Frames, pictures and stories keep their place on the page.</Content><Br/></CharacterStyleRange></ParagraphStyleRange><ParagraphStyleRange><CharacterStyleRange PointSize="20" FontStyle="Italic" FillColor="Color/Teal"><Content>Colours come from its swatches.</Content></CharacterStyleRange></ParagraphStyleRange>"#,
+        );
+        parts.push((format!("Spreads/Spread_w{k}.xml"), spread.into_bytes()));
+        parts.push((format!("Stories/Story_w{k}a.xml"), s1.into_bytes()));
+        parts.push((format!("Stories/Story_w{k}b.xml"), s2.into_bytes()));
+    }
+    craft_idml::write_package(&parts).unwrap()
+}
+
+/// A `.fig` file of `n` frames like [`sample_fig`]'s card grid.
+pub fn fig_frames(n: usize) -> Vec<u8> {
+    let card = |x: f32, name: &str, text: &str| {
+        FigLayer::new("FRAME", name, (x, 300.0), (480.0, 560.0)).fill([1.0, 1.0, 1.0, 1.0]).stroke(TEAL, 4.0).radius(32.0).with(vec![
+            FigLayer::new("RECTANGLE", "Picture", (40.0, 40.0), (400.0, 260.0)).image().radius(16.0),
+            FigLayer::new("TEXT", "Label", (40.0, 340.0), (400.0, 160.0)).fill(INK).text(text, 44.0, "CENTER"),
+        ])
     };
-    let s1 = story(
-        "w1s",
-        r#"<ParagraphStyleRange><CharacterStyleRange PointSize="40" FontStyle="Bold" FillColor="Color/Ink"><Content>A page from an IDML package</Content></CharacterStyleRange></ParagraphStyleRange>"#,
-    );
-    let s2 = story(
-        "w2s",
-        r#"<ParagraphStyleRange><CharacterStyleRange PointSize="20" FillColor="Color/Ink"><Content>Frames, pictures and stories keep their place on the page.</Content><Br/></CharacterStyleRange></ParagraphStyleRange><ParagraphStyleRange><CharacterStyleRange PointSize="20" FontStyle="Italic" FillColor="Color/Teal"><Content>Colours come from its swatches.</Content></CharacterStyleRange></ParagraphStyleRange>"#,
-    );
-    craft_idml::write_package(&[
-        ("designmap.xml", designmap.as_bytes()),
-        ("Resources/Graphic.xml", graphic.as_bytes()),
-        ("Spreads/Spread_w1.xml", spread.as_bytes()),
-        ("Stories/Story_w1.xml", s1.as_bytes()),
-        ("Stories/Story_w2.xml", s2.as_bytes()),
-    ])
-    .unwrap()
+    let frames: Vec<FigLayer> = (0..n)
+        .map(|i| {
+            FigLayer::new("FRAME", &format!("Frame {}", i + 1), (0.0, 1200.0 * i as f32), (1920.0, 1080.0)).fill(PAPER).with(vec![
+                FigLayer::new("TEXT", "Heading", (160.0, 120.0), (1600.0, 120.0)).fill(INK).text("Three cards\nin a frame", 64.0, "LEFT"),
+                card(160.0, "Card A", "Pictures"),
+                card(720.0, "Card B", "Corners"),
+                card(1280.0, "Card C", "Strokes"),
+                FigLayer::new("STAR", "Badge", (1680.0, 140.0), (140.0, 140.0)).fill(CORAL).rotate(20.0),
+            ])
+        })
+        .collect();
+    fig("Many frames", &frames)
 }

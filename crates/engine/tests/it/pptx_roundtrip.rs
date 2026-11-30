@@ -1,6 +1,6 @@
 //! `.pptx` round trips of whole decks, judged by what the slides look like.
 //!
-//! - Every sample deck (the built-in sample and `samples/*.deckcraft`) is written as `.pptx`,
+//! - Every sample deck (the built-in sample, `samples/*.deckcraft` and `samples/*.slidecraft`) is written as `.pptx`,
 //!   opened again, and each slide must still match its golden picture (`golden.rs`). A second
 //!   save of the reopened deck must give the same deck again.
 //! - `DECKCRAFT_PPTX_CORPUS=<folder>` runs the same check on every `.pptx` in that folder: decks
@@ -40,11 +40,11 @@ fn sample_decks() -> Vec<(String, Presentation)> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(root().join("samples"))
         .unwrap()
         .map(|e| e.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|e| e == "deckcraft"))
+        .filter(|p| p.extension().is_some_and(|e| e == "deckcraft" || e == "slidecraft"))
         .collect();
     files.sort();
     for f in files {
-        let doc = deckcraft_format::load(&std::fs::read(&f).unwrap()).unwrap();
+        let doc = deckcraft_format::archive::open(&std::fs::read(&f).unwrap()).unwrap().presentation;
         out.push((f.file_stem().unwrap().to_string_lossy().to_string(), doc));
     }
     out

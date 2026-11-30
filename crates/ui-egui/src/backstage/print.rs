@@ -282,6 +282,13 @@ fn preview(app: &mut SlideApp, ui: &mut Ui, bs: &mut Backstage, doc: &deckcraft_
     });
 }
 
+/// The PDF standards Create PDF Document offers: (`file.export` id, name, what it is for).
+pub const PDF_STANDARDS: [(&str, &str, &str); 3] = [
+    ("none", "Standard (screen and sharing)", "RGB, for reading on screens"),
+    ("pdfx4", "Print (PDF/X-4)", "For commercial printing: a CMYK output intent (Coated FOGRA39) and trim boxes"),
+    ("pdfa2b", "Archive (PDF/A-2b)", "For long-term archiving: fonts embedded, colour identified"),
+];
+
 /// Export: tasks on the left (Create PDF Document, Create Handouts, Change File Type), the chosen
 /// one's description and button on the right. PowerPoint's video, animated GIF and CD package
 /// exports aren't offered.
@@ -313,9 +320,22 @@ pub(super) fn export(app: &mut SlideApp, ui: &mut Ui, bs: &mut Backstage) {
                         &["Keeps the layout, fonts and pictures", "Opens on any device with a PDF viewer", "The presentation keeps its own file"],
                     );
                     ui.checkbox(&mut bs.pdf_hidden, "Include hidden slides");
+                    ui.add_space(6.0);
+                    let label = |id: &str| PDF_STANDARDS.iter().find(|s| s.0 == id).map_or("Standard", |s| s.1);
+                    let combo = craft_ui::ComboBox::from_id_salt("backstage_pdf_standard")
+                        .width(240.0)
+                        .selected_text(label(bs.pdf_standard))
+                        .show_ui(ui, |ui| {
+                            for (id, name, hint) in PDF_STANDARDS {
+                                if ui.selectable_label(bs.pdf_standard == id, name).on_hover_text(hint).clicked() {
+                                    bs.pdf_standard = id;
+                                }
+                            }
+                        });
+                    combo.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "PDF standard"));
                     ui.add_space(10.0);
                     if square_button(ui, Icon::File, "Create PDF", true).clicked() {
-                        app.export_as("pdf", json!({"includeHidden": bs.pdf_hidden}));
+                        app.export_as("pdf", json!({"includeHidden": bs.pdf_hidden, "standard": bs.pdf_standard}));
                     }
                 }
                 ExportTask::Handouts => {

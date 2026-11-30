@@ -622,6 +622,13 @@ impl Exporter<'_> {
             if text.trim().is_empty() {
                 continue;
             }
+            // PDF/A checks each embedded font's widths against its font program. A CFF font
+            // whose units per em aren't 1000 (fallbacks such as GNU Unifont, 64) fails that check
+            // as embedded, so for PDF/A its text is left out of the searchable layer. The page
+            // still shows it: the slide is drawn as artwork.
+            if self.opts.standard == Standard::PdfA2b && !print::archival_font(run.face.data(), run.face.upem) {
+                continue;
+            }
             let font = self.font(&run.face)?;
             let n = run.glyphs.len();
             let ranges = glyph_text_ranges(&text, run.chars, &run.cells, n);

@@ -80,6 +80,13 @@ pub(crate) fn settings(standard: Standard) -> Result<krilla::SerializeSettings> 
     }
 }
 
+/// Whether a font can go into a PDF/A text layer: not a CFF (`OTTO`) font whose units per em
+/// differ from 1000. Their embedded widths and font dictionary widths disagree once embedded
+/// (ISO 19005-2 6.2.11.5, found by veraPDF on decks whose symbols fell back to GNU Unifont).
+pub fn archival_font(data: &[u8], upem: f64) -> bool {
+    !(data.starts_with(b"OTTO") && (upem - 1000.0).abs() > 0.5)
+}
+
 /// The dates a PDF can hold, as Unix seconds (years 0..=9999 after the clamp below).
 const PDF_DATES: std::ops::RangeInclusive<i64> = 0..=253_402_300_799;
 

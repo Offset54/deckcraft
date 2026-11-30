@@ -270,6 +270,52 @@ fn open_lists_recent_files_and_opens_one() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Export › Create PDF Document writes the chosen standard (PDF/X-4 here), and Change File Type
+/// writes the SlideCraft archive under `.slidecraft` and a DeckCraft package under `.deckcraft`.
+#[test]
+fn export_writes_print_pdf_and_both_native_containers() {
+    let dir = temp_dir("export-phase6");
+    let (services, _) = saving_into(&dir);
+    let mut h = harness(SlideApp::new(Session::with_new(), services));
+    let title = h.state().session.active().unwrap().title();
+    h.state_mut().run("app.backstage", json!({"page": "export"})).unwrap();
+    h.run_steps(3);
+    // The standard picked in the combo box (its options are PDF_STANDARDS).
+    assert!(super::print::PDF_STANDARDS.iter().any(|s| s.0 == "pdfx4"));
+    h.state_mut().backstage.as_mut().unwrap().pdf_standard = "pdfx4";
+    h.run_steps(2);
+    if std::env::var("SLIDECRAFT_UI_SHOTS").is_ok() {
+        h.get_by_label("PDF standard").click();
+        h.run_steps(3);
+        if let (Ok(dir), Ok(img)) = (std::env::var("SLIDECRAFT_UI_SHOTS"), h.render()) {
+            let _ = img.save(std::path::Path::new(&dir).join("export-pdf-standard.png"));
+        }
+        h.get_by_label("Print (PDF/X-4)").click();
+        h.run_steps(3);
+    }
+    click_on_page(&h, "Create PDF");
+    h.run_steps(3);
+    let pdf = std::fs::read(dir.join(format!("{title}.pdf"))).unwrap();
+    assert!(String::from_utf8_lossy(&pdf).contains("GTS_PDFXVersion"), "a PDF/X-4 file");
+
+    for (label, ext, archive) in
+        [("SlideCraft Presentation (*.slidecraft)", "slidecraft", true), ("DeckCraft Presentation (*.deckcraft)", "deckcraft", false)]
+    {
+        h.state_mut().run("app.backstage", json!({"page": "export"})).unwrap();
+        h.run_steps(3);
+        click_on_page(&h, "Change File Type");
+        h.run_steps(3);
+        click_on_page(&h, label);
+        h.run_steps(2);
+        click_on_page(&h, "Save As");
+        h.run_steps(3);
+        let path = dir.join(format!("{title}.{ext}"));
+        let kind = Session::new().execute("file.inspectNative", &json!({"path": path.to_string_lossy()})).unwrap()["kind"].clone();
+        assert_eq!(kind, if archive { "archive" } else { "deckcraftPackage" }, "{label}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Save As saves through the Save dialog and the presentation takes the new file; Export writes
 /// copies (PDF, another file type) and leaves the presentation's own file alone.
 #[test]

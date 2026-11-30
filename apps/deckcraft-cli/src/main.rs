@@ -223,12 +223,24 @@ fn bench(args: &[String]) -> Result<(), String> {
         })?);
     }
     let pptx = save_bytes(&doc, "pptx").map_err(e)?;
+    let archive = save_bytes(&doc, deckcraft_engine::cmd::file::ARCHIVE_FORMAT).map_err(e)?;
+    let package = save_bytes(&doc, "deckcraft").map_err(e)?;
+    let deck = &doc;
+    let pdf = |standard: &str| {
+        let p = json!({"standard": standard, "created": 0});
+        move || deckcraft_engine::cmd::file::pdf_bytes(deck, &p).map(|_| ()).map_err(e)
+    };
     let mut steps = vec![
         ("open", open),
+        ("save .slidecraft", time_ms(runs, || save_bytes(&doc, deckcraft_engine::cmd::file::ARCHIVE_FORMAT).map(|_| ()).map_err(e))?),
+        ("open .slidecraft", time_ms(runs, || open_presentation("bench.slidecraft", &archive).map(|_| ()).map_err(e))?),
+        ("open old package (migrate)", time_ms(runs, || open_presentation("bench.slidecraft", &package).map(|_| ()).map_err(e))?),
         ("save .deckcraft", time_ms(runs, || save_bytes(&doc, "deckcraft").map(|_| ()).map_err(e))?),
         ("save .pptx", time_ms(runs, || save_bytes(&doc, "pptx").map(|_| ()).map_err(e))?),
         ("open .pptx", time_ms(runs, || open_presentation("bench.pptx", &pptx).map(|_| ()).map_err(e))?),
         ("export .pdf", time_ms(runs, || save_bytes(&doc, "pdf").map(|_| ()).map_err(e))?),
+        ("export PDF/X-4", time_ms(runs, pdf("pdfx4"))?),
+        ("export PDF/A-2b", time_ms(runs, pdf("pdfa2b"))?),
     ];
     let render_all = time_ms(runs, || {
         for i in 0..slides {
