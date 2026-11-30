@@ -97,7 +97,8 @@ pub struct Show {
     timer: PresenterTimer,
     /// Speaker-notes size in presenter view, in points.
     notes_px: f32,
-    timings: Vec<(usize, f64)>,
+    /// Rehearse Timings' clock (pause, repeat, each slide's time over its visits).
+    pub(crate) rehearsal: Option<deckcraft_anim::Rehearsal>,
     last_move: f64,
     /// The last trackpad flick or mouse-wheel notch, so one gesture turns one page.
     last_swipe: f64,
@@ -260,7 +261,7 @@ impl Show {
             show_start: 0.0,
             timer: PresenterTimer::start(0.0),
             notes_px: NOTES_DEFAULT,
-            timings: vec![],
+            rehearsal: None,
             last_move: 0.0,
             last_swipe: f64::NEG_INFINITY,
             ended: false,
@@ -504,7 +505,10 @@ impl Show {
                 self.zoom = None;
                 self.zoom_arm = false;
                 if self.rehearse {
-                    self.timings.push((self.timeline.as_ref().map(|t| t.0).unwrap_or(i), now - self.slide_start));
+                    match self.rehearsal.as_mut() {
+                        Some(r) => r.enter(i, now),
+                        None => self.rehearsal = Some(deckcraft_anim::Rehearsal::start(i, now)),
+                    }
                 }
                 // Take the old slide's texture rather than cloning its handle: the new slide is
                 // otherwise rendered into the same texture, and the transition blends the new

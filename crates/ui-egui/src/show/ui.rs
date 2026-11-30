@@ -136,7 +136,7 @@ pub fn ui(app: &mut SlideApp, ui: &mut Ui) {
     draw_slide(app, ui, &mut show, &f, &painter);
     draw_pen_and_hints(ui, &mut show, &f, &painter, pointing);
     draw_bars(ui, &mut show, &f, &painter, &mut out);
-    draw_extras(&mut show, &f, &painter, &mut out);
+    draw_extras(ui, &mut show, &f, &painter, &mut out);
     if out.keep
         && show.presenter
         && !show.reading
@@ -219,6 +219,9 @@ fn begin_show(ctx: &egui::Context, show: &mut Show, doc: &Presentation, now: f64
         show.step_end = now;
         show.show_start = now;
         show.timer = PresenterTimer::start(now);
+        if show.rehearse {
+            show.rehearsal = Some(deckcraft_anim::Rehearsal::start(show.state.slide, now));
+        }
         show.last_move = now;
         if show_fills_screen(show.reading, &doc.show.show_type) && !(show.presenter && remote) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
@@ -824,23 +827,38 @@ fn draw_bars(ui: &mut Ui, show: &mut Show, f: &Fr, painter: &egui::Painter, out:
     }
 }
 
-fn draw_extras(show: &mut Show, f: &Fr, painter: &egui::Painter, out: &mut Out) {
+fn draw_extras(ui: &mut Ui, show: &mut Show, f: &Fr, painter: &egui::Painter, out: &mut Out) {
     let Fr { ctx, doc, now, full, .. } = *f;
     if show.grid && !show.ended {
         paint_grid(painter, ctx, show, doc, full);
     }
     if show.rehearse {
-        let t = now - show.slide_start;
-        let total = now - show.show_start;
-        let r = Rect::from_min_size(pos2(full.min.x + 12.0, full.min.y + 12.0), vec2(220.0, 30.0));
+        let (t, total, paused) = match &show.rehearsal {
+            Some(r) => (r.slide_elapsed(now), r.total(now), r.paused()),
+            None => (now - show.slide_start, now - show.show_start, false),
+        };
+        // The Recording toolbar: the slide's time, the total, Pause and Repeat.
+        let r = super::zoom::rehearse_bar_rect(full);
         painter.rect_filled(r, CornerRadius::same(6), Color32::from_black_alpha(160));
-        painter.text(
-            r.center(),
-            Align2::CENTER_CENTER,
-            format!("Slide {:02}:{:04.1}   Total {:02}:{:02}", (t / 60.0) as u32, t % 60.0, (total / 60.0) as u32, (total % 60.0) as u32),
-            theme::font(13.0),
-            Color32::WHITE,
+        let text = format!("Slide {:02}:{:04.1}   Total {:02}:{:02}", (t / 60.0) as u32, t % 60.0, (total / 60.0) as u32, (total % 60.0) as u32);
+        let colour = if paused { Color32::from_gray(160) } else { Color32::WHITE };
+        painter.text(pos2(r.min.x + 12.0, r.center().y), Align2::LEFT_CENTER, text, theme::font(13.0), colour);
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(Rect::from_min_max(pos2(r.max.x - 140.0, r.min.y), r.max))
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
         );
+        let b = |ui: &mut Ui, s: &str| ui.add(egui::Button::new(egui::RichText::new(s).color(Color32::WHITE).size(13.0)).frame(false));
+        if b(&mut child, "Repeat").on_hover_text("Time this slide again").clicked()
+            && let Some(r) = show.rehearsal.as_mut()
+        {
+            r.repeat(now);
+        }
+        if b(&mut child, if paused { "Resume" } else { "Pause" }).on_hover_text("Pause the rehearsal clock").clicked()
+            && let Some(r) = show.rehearsal.as_mut()
+        {
+            r.toggle_pause(now);
+        }
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
     }
     // Presenter view in a second window.
@@ -861,13 +879,13 @@ fn finish(app: &mut SlideApp, mut show: Show, f: &Fr, keep: bool) {
         if !show.reading {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
         }
-        if show.rehearse {
-            if let Some((_, tl)) = &show.timeline {
-                let _ = tl;
-            }
-            show.timings.push((show.state.slide, now - show.slide_start));
-            for (i, secs) in show.timings.clone() {
-                let _ = app.run("transition.timing", json!({"index": i, "after": (secs * 1000.0).round() as u64}));
+        if show.rehearse
+            && let Some(r) = show.rehearsal.take()
+        {
+            // Every slide's time in one undo step (each used to be a step of its own).
+            let timings: Vec<serde_json::Value> = r.finish(now).into_iter().map(|(i, ms)| json!({"index": i, "after": ms})).collect();
+            if !timings.is_empty() {
+                let _ = app.run("show.rehearsal", json!({ "timings": timings }));
             }
             app.set_status("Slide timings recorded.");
         }

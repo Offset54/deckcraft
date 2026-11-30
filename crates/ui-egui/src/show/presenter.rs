@@ -167,6 +167,10 @@ pub(super) fn presenter_window(ctx: &egui::Context, show: &mut Show, doc: &std::
                     ui.label(egui::RichText::new(clock.clone()).size(16.0).color(Color32::from_gray(200)));
                     ui.add_space(20.0);
                     ui.label(egui::RichText::new(format!("Slide {} of {}", cur + 1, doc.slides.len())).size(16.0).color(Color32::from_gray(200)));
+                    if let Some((text, colour)) = pace_line(doc, cur, elapsed, now - show.slide_start) {
+                        ui.add_space(20.0);
+                        ui.label(egui::RichText::new(text).size(16.0).color(colour));
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if button(ui, "End Show").clicked() {
                             *keep = false;
@@ -288,6 +292,29 @@ pub(super) fn presenter_window(ctx: &egui::Context, show: &mut Show, doc: &std::
             *keep = false;
         }
     }
+}
+
+/// Minutes and seconds, `-` before a negative time.
+fn mmss(secs: f64) -> String {
+    let s = if secs.is_finite() { secs.abs().min(99.0 * 3600.0).round() as u64 } else { 0 };
+    format!("{}{}:{:02}", if secs < 0.0 { "-" } else { "" }, s / 60, s % 60)
+}
+
+/// The presenter view's pace: the talk's target and time left, and how far ahead or behind its
+/// plan (rehearsed times, or the target shared among slides) it is. `None` without a plan.
+pub(super) fn pace_line(doc: &Presentation, slide: usize, elapsed: f64, slide_elapsed: f64) -> Option<(String, Color32)> {
+    let p = deckcraft_engine::cmd::presenting::presenter_pace(doc, slide, elapsed, slide_elapsed);
+    let (word, colour) = match p.status() {
+        "none" => return None,
+        "behind" => (format!("{} behind", mmss(p.behind)), Color32::from_rgb(0xF2, 0xB1, 0x4E)),
+        "ahead" => (format!("{} ahead", mmss(-p.behind)), Color32::from_rgb(0x6F, 0xCF, 0x97)),
+        _ => ("on track".to_string(), Color32::from_rgb(0x6F, 0xCF, 0x97)),
+    };
+    let head = match doc.show.target_secs {
+        Some(t) => format!("Target {} · {} left · ", mmss(t as f64), mmss(p.remaining)),
+        None => format!("Plan {} · ", mmss(p.planned)),
+    };
+    Some((head + &word, colour))
 }
 
 /// The current slide's notes in the presenter's notes pane, `px` for 12 pt text.

@@ -165,7 +165,9 @@ impl Show {
         // Clicks on the on-screen controls must not also advance.
         ctx.input(|i| i.pointer.interact_pos()).is_some_and(|p| {
             let r = ctx.content_rect();
-            (self.reading && p.y > r.max.y - 34.0) || (!self.reading && tool_bar_rect(r).expand(8.0).contains(p))
+            (self.reading && p.y > r.max.y - 34.0)
+                || (!self.reading && tool_bar_rect(r).expand(8.0).contains(p))
+                || (self.rehearse && rehearse_bar_rect(r).expand(4.0).contains(p))
         })
     }
 }
@@ -261,6 +263,11 @@ pub(super) fn zoom_frame(slide: Rect, uv: Rect) -> Rect {
 
 pub(super) fn toggle_blank(show: &mut Show, color: Color32) {
     show.blank = if show.blank == Some(color) { None } else { Some(color) };
+}
+
+/// Rehearse Timings' bar: the slide's time, the total, Pause and Repeat (top left).
+pub(super) fn rehearse_bar_rect(full: Rect) -> Rect {
+    Rect::from_min_size(pos2(full.min.x + 12.0, full.min.y + 12.0), vec2(340.0, 30.0))
 }
 
 pub(super) fn tool_bar_rect(full: Rect) -> Rect {

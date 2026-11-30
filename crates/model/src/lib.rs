@@ -1012,6 +1012,15 @@ pub struct ShowSettings {
     pub pen_color: Rgba,
     pub laser_color: Rgba,
     pub show_media_controls: bool,
+    /// How long the talk should take, in seconds (SlideCraft): the presenter view paces the talk
+    /// against it, sharing it among slides without a rehearsed time.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_secs: Option<u32>,
+}
+
+impl ShowSettings {
+    /// Longest talk target: 24 hours.
+    pub const MAX_TARGET_SECS: u32 = 86_400;
 }
 
 impl Default for ShowSettings {
@@ -1027,6 +1036,7 @@ impl Default for ShowSettings {
             pen_color: Rgba::rgb(0xFF, 0x00, 0x00),
             laser_color: Rgba::rgb(0xFF, 0x00, 0x00),
             show_media_controls: true,
+            target_secs: None,
         }
     }
 }

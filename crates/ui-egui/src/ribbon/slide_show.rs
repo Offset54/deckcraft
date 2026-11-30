@@ -48,6 +48,20 @@ pub(super) fn slide_show(app: &mut SlideApp, ui: &mut Ui) {
             if ui.checkbox(&mut mc, "Show Media Controls").changed() {
                 run(app, "show.setup", json!({"showMediaControls": mc}));
             }
+            // The talk's target length: the presenter view paces the talk against it.
+            let target = app.session.active().and_then(|d| d.doc.show.target_secs);
+            ui.horizontal(|ui| {
+                let label = ui.label("Talk Length");
+                let mut minutes = target.map_or(0.0, |s| s as f64 / 60.0);
+                let r = ui
+                    .add(egui::DragValue::new(&mut minutes).range(0.0..=1440.0).speed(0.5).suffix(" min").max_decimals(1))
+                    .labelled_by(label.id)
+                    .on_hover_text("How long the talk should take (0: no target). The Presenter View shows whether you are ahead or behind.");
+                if r.changed() {
+                    let p = if minutes > 0.0 { json!({"minutes": minutes}) } else { json!({"none": true}) };
+                    run(app, "show.target", p);
+                }
+            });
         });
     });
 }

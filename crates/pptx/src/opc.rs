@@ -59,6 +59,8 @@ pub const EXT_SC_MODES: &str = "{E8B05D2C-71A4-4F3E-B96D-0C27A85F14D9}";
 /// `p:sld/p:extLst/p:ext/@uri` of a SlideCraft transition that PowerPoint shows as another
 /// (`sc:transition/@kind`, `@option`): Smart Animate, written as Morph (Objects).
 pub const EXT_SC_TRANSITION: &str = "{3C9E6B1A-58D2-4F07-A6B4-E2917D0C5F83}";
+/// `p:showPr/p:extLst/p:ext/@uri` of the talk's target length (`sc:talkTarget/@secs`).
+pub const EXT_SC_TALK: &str = "{6E0B3F92-4D7C-48A1-B5E3-9C21F7A04D68}";
 pub const EXT_SC_DESIGN: &str = "{7D3A61F0-2C84-4B9E-A5D7-93E1F6C0B482}";
 pub const EXT_SC_TEXT_STYLES: &str = "{C4A7F2E8-3B5D-4A19-8E6C-71D0B9F45A23}";
 

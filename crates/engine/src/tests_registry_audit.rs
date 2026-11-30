@@ -67,6 +67,8 @@ const QUERIES: &[&str] = &[
     "transition.list",
     // The layers Smart Animate matches between two slides (Phase 5).
     "transition.smartPairs",
+    // How a talk keeps to its plan, for the presenter view (Phase 5).
+    "show.pace",
     "animation.list",
     // Checks.
     "review.accessibility",

@@ -7,6 +7,7 @@
 //!   [`morph_xfrm`]).
 //! - [`smart_frame`]: a Smart Animate frame (layers matched by stable node id and name at every
 //!   level, [`smart_pairs`]).
+//! - [`Rehearsal`] and [`pace`]: Rehearse Timings' clock and how a talk keeps to its plan.
 //! - [`ShowState`]: slide show navigation (hidden slides, custom shows, loop, timings), what was
 //!   played on each visited slide, and what a click does ([`ShowState::click`]).
 //!
@@ -21,6 +22,7 @@ mod interact;
 mod mesh;
 mod morph;
 mod path;
+mod rehearse;
 mod reverse;
 mod show;
 mod smart;
@@ -34,6 +36,8 @@ mod tests;
 #[cfg(test)]
 mod tests_interact;
 #[cfg(test)]
+mod tests_rehearse;
+#[cfg(test)]
 mod tests_smart;
 #[cfg(test)]
 mod transition_tests;
@@ -46,6 +50,7 @@ pub use interact::{Click, HitShape, Target};
 pub use mesh::{MeshVertex, layer_mesh};
 pub use morph::{MorphFrame, MorphPath, MorphText, morph_crop, morph_frame, morph_pairs, morph_xfrm};
 pub use path::{MotionPath, default_path};
+pub use rehearse::{MAX_SLIDE_SECS, Pace, Rehearsal, pace, plan};
 pub use reverse::reverse_path;
 pub use show::{LinkJump, ShowAction, ShowState, safe_url, show_order};
 pub use smart::{

@@ -1609,6 +1609,11 @@ fn read_show(sp: &El, shows: &HashMap<String, String>) -> ShowSettings {
         without_animation: sp.bool("showAnimation") == Some(false),
         use_timings: sp.bool("useTimings").unwrap_or(true),
         show_media_controls: sp.find("showMediaCtrls").and_then(|e| e.bool("val")).unwrap_or(true),
+        target_secs: sp
+            .find("talkTarget")
+            .and_then(|e| e.u32("secs"))
+            .filter(|t| *t > 0)
+            .map(|t| t.min(deckcraft_model::ShowSettings::MAX_TARGET_SECS)),
         ..Default::default()
     };
     if sp.child("browse").is_some() {

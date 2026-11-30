@@ -80,3 +80,17 @@ fn a_morph_powerpoint_changed_stays_powerpoints() {
     let q = deckcraft_pptx::import(&out.finish().expect("finish").into_inner()).expect("import");
     assert_eq!(q.slides[1].transition.as_ref().map(|t| t.kind.as_str()), Some("fade"));
 }
+
+#[test]
+fn the_talk_target_rides_in_show_properties() {
+    let mut p = deck();
+    p.show.target_secs = Some(1200);
+    p.show.show_media_controls = false;
+    let bytes = deckcraft_pptx::export(&p).expect("export");
+    let q = deckcraft_pptx::import(&bytes).expect("import");
+    assert_eq!(q.show.target_secs, Some(1200));
+    assert!(!q.show.show_media_controls, "PowerPoint's own extension is kept next to ours");
+    p.show.target_secs = None;
+    let q = deckcraft_pptx::import(&deckcraft_pptx::export(&p).expect("export")).expect("import");
+    assert_eq!(q.show.target_secs, None);
+}

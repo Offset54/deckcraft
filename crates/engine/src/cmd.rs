@@ -23,6 +23,7 @@ pub mod media;
 pub mod merge;
 pub mod picture_style;
 pub mod points;
+pub mod presenting;
 pub mod recolor;
 pub mod reuse;
 pub mod review;
@@ -201,6 +202,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(library::specs());
         v.extend(ideas::specs());
         v.extend(transition::specs());
+        v.extend(presenting::specs());
         v.extend(animation::specs());
         v.extend(table::specs());
         v.extend(find::specs());

@@ -1369,3 +1369,50 @@ fn transition_preview_for_first_slide_transitions_from_black() {
     assert_eq!(tr.from, None, "slide 0 transitions from black (None)");
     assert_eq!(tr.dur, 0.5);
 }
+
+/// Phase 5: Rehearse Timings keeps every slide's time in one undo step, and its Pause button
+/// stops the clock without advancing the show.
+#[test]
+fn a_rehearsal_keeps_its_timings_in_one_undo_step_and_pauses_without_advancing() {
+    use egui_kittest::kittest::Queryable;
+
+    let mut harness = show_of_three();
+    harness.state_mut().show.as_mut().unwrap().rehearse = true;
+    // A fresh show picks the flag up on its first frame.
+    harness.state_mut().show.as_mut().unwrap().started = false;
+    harness.run_steps(30);
+    assert!(harness.state().show.as_ref().unwrap().rehearsal.is_some());
+    let undo_before = harness.state().session.active().unwrap().history.undo.len();
+    harness.get_by_label("Pause").click();
+    harness.run_steps(3);
+    let show = harness.state().show.as_ref().unwrap();
+    assert!(show.rehearsal.as_ref().unwrap().paused(), "Pause stops the clock");
+    assert_eq!(show.state.slide, 0, "a click on the bar does not advance");
+    harness.get_by_label("Resume").click();
+    harness.run_steps(3);
+    harness.key_press(egui::Key::ArrowRight);
+    harness.run_steps(30);
+    harness.key_press(egui::Key::ArrowRight);
+    harness.run_steps(30);
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(3);
+    assert!(harness.state().show.is_none());
+    let st = harness.state().session.active().unwrap();
+    assert_eq!(st.history.undo.len(), undo_before + 1, "one undo step for every slide's time");
+    let timed = st.doc.slides.iter().filter(|s| s.transition.as_ref().and_then(|t| t.advance_after_ms).is_some()).count();
+    assert_eq!(timed, 3);
+}
+
+#[test]
+fn the_presenter_pace_reads_the_plan() {
+    let mut session = deckcraft_engine::Session::with_new();
+    session.execute("slide.new", &json!({})).unwrap();
+    session.execute("show.target", &json!({"minutes": 2})).unwrap();
+    let doc = session.active().unwrap().doc.clone();
+    let (text, _) = super::presenter::pace_line(&doc, 0, 100.0, 100.0).expect("a plan");
+    assert_eq!(text, "Target 2:00 · 0:20 left · 0:40 behind");
+    let (text, _) = super::presenter::pace_line(&doc, 1, 30.0, 0.0).expect("a plan");
+    assert!(text.ends_with("0:30 ahead"), "{text}");
+    session.execute("show.target", &json!({"none": true})).unwrap();
+    assert!(super::presenter::pace_line(&session.active().unwrap().doc, 0, 1.0, 1.0).is_none());
+}
