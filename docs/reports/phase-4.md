@@ -170,6 +170,10 @@ library. 60 fps pan and zoom can't be measured here (no display, software GPU), 
 
 ## 5. Decisions for the owner
 
+> **Items 1–2 answered 2026-11-30** ([decision 008](../decisions/008-phase-4-5-open-questions.md)):
+> library layouts became master layouts with placeholders (reflow given up); the Dark modes stay
+> derived by rule.
+
 1. **Library layouts as slide content, not master layouts.** Recon §4.2 proposed layouts whose
    placeholders sit inside auto layout frames. PowerPoint keeps a layout's placeholders at its top
    level, and the frames are what make the layouts reflow, so `slide.fromLibrary` builds slide

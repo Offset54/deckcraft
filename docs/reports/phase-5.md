@@ -97,7 +97,7 @@ lifted; FigCraft and Figma Slides' observed behaviour were the reference. Detail
 | Golden images | Pass. 8 new Phase 5 slide pictures and 2 Smart Animate mid-frame pictures (`samples/golden/phase-5-transitions/`, a new check for decks that use Smart Animate); every built-in, Phase 1, 2, 3 and 4 picture byte-identical |
 | `.pptx` round trip of the six sample decks, by structure and pixels | Pass, Phase 5 deck included |
 | `.pptx` round trip of the Phase 5 fields | Smart Animate (and its easing), nodes, polls and scales with their votes, prototype links, talk length: `crates/pptx/tests/it/presenting.rs`. The written XML is checked for `p159:morph option="byObject"` and the slide link |
-| The real-world decks (the 14-deck corpus) | **Not run in this session** (the corpus is not in this container). Phase 5 writes nothing new for decks without Phase 5 fields |
+| The real-world decks (the 14-deck corpus) | **Run later on 2026-11-30**, at `dbc68f9`, release build (`DECKCRAFT_PPTX_CORPUS` set to `Offset54/slidecraft-pptx-corpus` at `b94da4b`; all 14 SHA-256 match the manifest): **13 of 14 pass**, as at the Phase 4 baseline. Deck 11 loses each narration's play length on save and reopen (9 losses, corpus item 7, unchanged). No crash, no hang, 0 parts damaged on open |
 | What PowerPoint does with the files | **Not observed** (no PowerPoint here): the Morph mapping and the slide-link fallback are checked on the XML only |
 | Every new feature reachable from MCP | The sample deck is built from MCP calls only, Labs flag included |
 | GUI | kittest: the rehearse bar's Pause stops the clock without advancing and the rehearsal ends in one undo step; a click on a poll option votes and does not advance; a prototype link plays its own animation; the presenter pace text |
@@ -168,6 +168,10 @@ Notes on what was not measured:
   right, but worth confirming.
 
 ## 5. Decisions for the owner
+
+> **Answered 2026-11-30** ([decision 008](../decisions/008-phase-4-5-open-questions.md)): Smart
+> Animate stays its own transition; the Labs flag stays an app preference; votes stay undo steps;
+> the Dark palettes stay derived by rule; library layouts became master layouts with placeholders.
 
 1. **Smart Animate is its own transition, not a change to Morph.** Morph keeps PowerPoint's
    behaviour (top-level shapes, groups move whole) so existing decks look as they did. Say if

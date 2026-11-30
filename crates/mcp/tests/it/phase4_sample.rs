@@ -200,8 +200,12 @@ fn each_phase_4_feature_leaves_its_mark_in_the_deck() {
     assert!(ds.variables.iter().filter(|v| v.theme.is_some()).count() >= 14, "the kit drives the theme");
     assert!(ds.components.iter().any(|c| c.set == "Stat") && ds.components.iter().any(|c| c.set == "Price tier"));
     let s = |i: usize| all(&doc.slides[i].shapes);
-    assert!(s(1).iter().filter(|x| x.instance.is_some()).count() >= 3, "stat instances");
-    assert!(s(1).iter().any(|x| !x.bindings.is_empty()), "number bindings");
+    // Library slides are placeholders on master layouts (decision 008); the layout holds the
+    // stat cards' artwork, the slide their text.
+    let lay = doc.masters[0].layouts.iter().find(|l| l.id == doc.slides[1].layout).unwrap();
+    assert_eq!(lay.name, "Library: Three Stats");
+    assert!(s(1).len() >= 7 && s(1).iter().all(|x| x.ph.is_some()), "a title and three stat values and labels");
+    assert!(lay.shapes.iter().filter(|x| x.ph.is_none()).count() >= 3, "the cards' boxes");
     // Slide 5: variables, styles, modes.
     assert_eq!(doc.slides[4].modes.len(), 2);
     assert!(doc.slides[4].grid_style.is_some());

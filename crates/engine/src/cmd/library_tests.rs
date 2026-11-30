@@ -72,18 +72,60 @@ fn library_slides_restyle_with_the_mode_and_the_type_scale() {
     }
     let dark = after.masters[0].theme.colors.get(SchemeSlot::Lt1);
     assert!(dark.luminance() < 0.05 && light.luminance() > 0.8, "{light:?} → {dark:?}");
-    // The title is bound to type/title: changing the variable resizes it.
-    let title = after.slides[i].shapes.iter().find(|sh| sh.name == "Title").unwrap().id;
+    // Library slides are master layouts with placeholders (decision 008): the title is the
+    // slide's title placeholder, at the type scale's size when the slide was made. Changing the
+    // variable afterwards no longer resizes it (the owner accepted losing that reflow).
+    let title = after.slides[i].shapes.iter().find(|sh| sh.name == "Title").unwrap().clone();
+    assert_eq!(title.ph.as_ref().map(|p| p.kind), Some(deckcraft_model::PhType::Title));
+    assert!(title.xfrm.is_none(), "it takes its place from the layout");
+    let size = title.text.as_ref().unwrap().paragraphs[0].runs[0].props.size;
     s.execute("variable.set", &json!({"variable": "type/title", "value": 44})).unwrap();
-    let t = s.doc().unwrap().doc.slides[i].shape(title).unwrap().clone();
-    assert!(t.text.unwrap().paragraphs[0].runs.iter().all(|r| r.props.size == Some(44.0)));
+    let t = s.doc().unwrap().doc.slides[i].shape(title.id).unwrap().clone();
+    assert_eq!(t.text.unwrap().paragraphs[0].runs[0].props.size, size);
+}
+
+/// Decision 008: library slides are placeholders on master layouts made once per deck; the
+/// library's components stay in the Assets pane for placing by hand, but library slides no
+/// longer hold instances of them.
+#[test]
+fn library_slides_are_placeholders_on_a_layout_made_once() {
+    let mut s = Session::with_new();
+    s.execute("slide.fromLibrary", &json!({"layout": "threeUp"})).unwrap();
+    s.execute("slide.fromLibrary", &json!({"layout": "threeUp"})).unwrap();
+    let d = s.doc().unwrap();
+    let (a, b) = (&d.doc.slides[1], &d.doc.slides[2]);
+    assert_eq!(a.layout, b.layout, "the second slide reuses the layout");
+    let m = &d.doc.masters[0];
+    assert_eq!(m.layouts.iter().filter(|l| l.name == "Library: Three Up").count(), 1);
+    let l = m.layouts.iter().find(|l| l.id == a.layout).unwrap();
+    assert!(l.shapes.iter().all(|x| !matches!(x.kind, ShapeKind::Group { .. })), "placeholders sit at the layout's top level");
+    let phs = l.shapes.iter().filter(|x| x.ph.is_some()).count();
+    assert!(phs >= 7, "a title and the cards' heads and bodies: {phs}");
+    assert_eq!(a.shapes.len(), phs);
+    assert!(a.shapes.iter().all(|x| x.ph.is_some() && x.xfrm.is_none() && x.instance.is_none()));
+    let comp = s.execute("component.list", &json!({})).unwrap()["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "Feature card")
+        .unwrap()
+        .clone();
+    assert_eq!(comp["instances"], 0);
 }
 
 #[test]
-fn editing_a_library_component_updates_every_slide_that_uses_it() {
+fn editing_a_library_component_updates_every_instance_placed_from_it() {
     let mut s = Session::with_new();
     s.execute("slide.fromLibrary", &json!({"layout": "threeUp"})).unwrap();
     s.execute("slide.fromLibrary", &json!({"layout": "contact"})).unwrap();
+    let id = |s: &mut Session| {
+        s.execute("component.list", &json!({})).unwrap()["components"].as_array().unwrap().iter().find(|c| c["name"] == "Feature card").unwrap()["id"]
+            .clone()
+    };
+    let cid = id(&mut s);
+    for x in 0..6 {
+        s.execute("component.insert", &json!({"component": cid, "at": [40 + (x % 3) * 300, 100 + (x / 3) * 200]})).unwrap();
+    }
     let comp = s.execute("component.list", &json!({})).unwrap()["components"]
         .as_array()
         .unwrap()
