@@ -254,6 +254,15 @@ impl SlideApp {
             "app.insertAudioDialog" => self.pick_and_insert("audio", "insert.audio"),
             "app.reuseSlidesDialog" => self.pick_and_reuse(p.get("keepFormatting").and_then(Value::as_bool).unwrap_or(false)),
             "app.insertVideoDialog" => self.pick_and_insert("video", "insert.video"),
+            "app.importPluginDialog" => {
+                // A plugin's module lives next to its manifest, so it is imported by path.
+                if let Some(path) = self.services.pick_open.as_mut().and_then(|pick| pick("plugin")) {
+                    match self.session.execute("plugin.import", &json!({"path": path})) {
+                        Ok(v) => self.set_status(format!("Imported {}", v["name"].as_str().unwrap_or("the plugin"))),
+                        Err(e) => self.set_status(e.to_string()),
+                    }
+                }
+            }
             "app.saveAsDialog" => self.save_as_dialog("deckcraft"),
             "app.exportDialog" => self.dialog = Some(dialogs::Dialog::new("export")),
             "app.pasteSpecial" => self.dialog = Some(dialogs::Dialog::new("pasteSpecial")),

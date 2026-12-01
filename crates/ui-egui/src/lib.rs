@@ -160,6 +160,7 @@ pub const UI_COMMANDS: &[(&str, &str, Option<&str>, &str)] = &[
     ("app.insertAudioDialog", "Audio from File…", None, "{}"),
     ("app.reuseSlidesDialog", "Reuse Slides…", None, "{keepFormatting?: bool}"),
     ("app.insertVideoDialog", "Video from File…", None, "{}"),
+    ("app.importPluginDialog", "Import Plugin…", None, "{}"),
     ("app.saveAsDialog", "Save As…", None, "{}"),
     ("app.exportDialog", "Export…", None, "{}"),
     ("app.browseThemeDialog", "Browse for Themes…", None, "{}"),
@@ -487,6 +488,8 @@ mod ime_tests;
 mod last_color_tests;
 #[cfg(test)]
 mod patch_tests;
+#[cfg(test)]
+mod plugins_menu_tests;
 #[cfg(test)]
 mod presenter_tests;
 #[cfg(test)]

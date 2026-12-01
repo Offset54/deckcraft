@@ -38,6 +38,8 @@ pub const TABLE: &[(&str, Class)] = &[
     // decoders come from craft-libs (craft-media, craft-audio, craft-video).
     ("media", Class::Layer(2)),
     ("color", Class::Layer(0)),
+    // The plugin sandbox (Phase 7): a manifest and a metered interpreter; it knows no document.
+    ("plugin", Class::Standalone),
     ("model", Class::Layer(1)),
     ("fonts", Class::Layer(1)),
     ("text", Class::Layer(2)),

@@ -220,6 +220,10 @@ impl SlideApp {
             return;
         }
         self.tick_hidden_show(ctx, web_time::Instant::now());
+        // What plugins asked to show the user (Phase 7): the latest one, in the status bar.
+        if let Some((_, msg)) = std::mem::take(&mut self.session.plugin_messages).pop() {
+            self.set_status(msg);
+        }
         // `raw_input_hook` runs before `App::logic`. In a full pass egui has already built
         // `PointerState` and `keys_down` from every injected event, so retracting the events after
         // this pass would not stop the derived click or key from reaching the UI. Defer instead:

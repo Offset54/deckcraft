@@ -4,6 +4,33 @@
 //! roots ([`crate::file_access`]) are checked in one place. A command module that called
 //! `std::fs` itself would bypass them; a test in `file_access` keeps that from happening.
 
+/// The bytes of the file at `path`, at most `max` of them (a larger file is refused before it is
+/// read), inside the automation read root when there is one.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn read_file_capped(path: &str, max: u64) -> Result<Vec<u8>, String> {
+    crate::file_access::check_read(path)?;
+    let meta = std::fs::metadata(path).map_err(|e| format!("{path}: {e}"))?;
+    if !meta.is_file() {
+        return Err(format!("{path}: not a regular file"));
+    }
+    if meta.len() > max {
+        return Err(format!("{path}: larger than {} KB", max / 1024));
+    }
+    use std::io::Read;
+    let mut out = Vec::new();
+    std::fs::File::open(path).and_then(|f| f.take(max + 1).read_to_end(&mut out)).map_err(|e| format!("{path}: {e}"))?;
+    if out.len() as u64 > max {
+        return Err(format!("{path}: larger than {} KB", max / 1024));
+    }
+    Ok(out)
+}
+
+/// Whether `path` is a folder (false when it can't be read here).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn is_dir(path: &std::path::Path) -> bool {
+    crate::file_access::check_read(&path.to_string_lossy()).is_ok() && path.is_dir()
+}
+
 /// The bytes of the file at `path`, inside the automation read root when there is one.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn read_file(path: &str) -> Result<Vec<u8>, String> {

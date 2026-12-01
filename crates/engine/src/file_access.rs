@@ -73,6 +73,11 @@ impl AutomationRoots {
         Ok(Some(Arc::new(Self { read, write })))
     }
 
+    /// Roots that grant nothing: every path is refused (a plugin the user hasn't given file access).
+    pub fn none() -> Arc<Self> {
+        Arc::new(Self { read: Vec::new(), write: Vec::new() })
+    }
+
     /// The read roots, absolute with their links followed.
     pub fn read_roots(&self) -> impl Iterator<Item = &Path> {
         self.read.iter().map(|r| r.shown.as_path())

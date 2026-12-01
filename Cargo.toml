@@ -28,6 +28,7 @@ deckcraft-text = { path = "crates/text" }
 deckcraft-render = { path = "crates/render" }
 deckcraft-pdf = { path = "crates/pdf" }
 deckcraft-import = { path = "crates/import" }
+deckcraft-plugin = { path = "crates/plugin" }
 deckcraft-pptx = { path = "crates/pptx" }
 deckcraft-format = { path = "crates/format" }
 deckcraft-anim = { path = "crates/anim" }
@@ -39,6 +40,10 @@ deckcraft-media = { path = "crates/media" }
 # foundation
 kurbo = { version = "0.13", features = ["serde"] }
 thiserror = "2"
+# The plugin interpreter (Phase 7), as FigCraft uses it: a metered interpreter (no JIT), no WASI.
+wasmi = { version = "2", default-features = false, features = ["std", "stable", "validate", "portable-dispatch"] }
+# WebAssembly text, for the plugin tests and the sample plugin built in code.
+wat = "1"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 log = "0.4"

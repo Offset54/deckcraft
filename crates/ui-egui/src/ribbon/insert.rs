@@ -130,6 +130,8 @@ pub(super) fn insert(app: &mut SlideApp, ui: &mut Ui) {
         big(app, ui, Icon::Video, "Video", "app.insertVideoDialog", json!({}));
         big(app, ui, Icon::Audio, "Audio", "app.insertAudioDialog", json!({}));
     });
+    // Phase 7: plugins, where PowerPoint keeps its Add-ins.
+    group(ui, |ui| plugins_menu(app, ui));
     // Labs: interactive slides (Preferences ▸ Labs).
     if app.session.prefs.labs_interactive {
         group(ui, |ui| {
@@ -294,4 +296,40 @@ pub(super) fn chart_menu_types() -> Vec<Option<deckcraft_model::chart::ChartType
     v.push(None);
     v.extend(ChartType::OFFICE_2016.iter().copied().filter(|k| !ChartType::MAIN.contains(k)).map(Some));
     v
+}
+
+/// Phase 7: the installed plugins' commands (each run is one undo step), file access for those
+/// that ask, and Import Plugin…. A command runs with its parameters' defaults.
+pub(super) fn plugins_menu(app: &mut SlideApp, ui: &mut Ui) {
+    let plugins = app.session.prefs.plugins.clone();
+    ui.menu_button("Plugins", |ui| {
+        if plugins.is_empty() {
+            ui.label("No plugins installed");
+        }
+        for p in &plugins {
+            let m = &p.manifest;
+            ui.label(egui::RichText::new(&m.name).strong());
+            for c in &m.commands {
+                if ui.button(&c.label).clicked() {
+                    run(app, "plugin.run", json!({"id": m.id, "command": c.id}));
+                    ui.close();
+                }
+            }
+            if m.permissions.files {
+                let mut granted = p.files_granted;
+                if ui.checkbox(&mut granted, "Allow it to read and write files").changed() {
+                    run(app, "plugin.grant", json!({"id": m.id, "files": granted}));
+                }
+            }
+            if ui.button("Remove").clicked() {
+                run(app, "plugin.remove", json!({"id": m.id}));
+                ui.close();
+            }
+            ui.separator();
+        }
+        if ui.button("Import Plugin…").clicked() {
+            run(app, "app.importPluginDialog", json!({}));
+            ui.close();
+        }
+    });
 }

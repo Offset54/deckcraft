@@ -28,6 +28,7 @@ pub(crate) mod library_fit;
 pub mod links;
 pub mod media_refs;
 pub mod picture_export;
+pub mod plugins;
 pub mod recovery;
 pub mod sample;
 pub mod sounds;
@@ -371,6 +372,10 @@ pub struct Prefs {
     /// Labs: interactive slides (polls, alignment scales, prototype links; Phase 5). Off by
     /// default; the commands that make them are disabled and the show treats them as shapes.
     pub labs_interactive: bool,
+    /// Installed plugins (Phase 7): manifest, file and file-access grant. Only those imported
+    /// from a manifest file are saved.
+    #[serde(serialize_with = "plugins::persisted")]
+    pub plugins: Vec<plugins::InstalledPlugin>,
 }
 
 impl Default for Prefs {
@@ -396,6 +401,7 @@ impl Default for Prefs {
             recovery_minutes: 1.0,
             units: deckcraft_geom::Unit::Inches,
             labs_interactive: false,
+            plugins: Vec::new(),
         }
     }
 }
@@ -528,6 +534,11 @@ pub struct Session {
     next_loaded: u64,
     /// Compositions the application settled itself (see [`Session::composition_settles`]).
     composition_settles: u64,
+    /// Plugin modules loaded in this session (Phase 7).
+    pub plugins: plugins::Runtime,
+    /// Messages plugins asked to show the user: (plugin id, message), oldest first; the app shows
+    /// and drains them.
+    pub plugin_messages: Vec<(String, String)>,
 }
 
 impl Default for Session {
@@ -562,6 +573,8 @@ impl Session {
             loaded: vec![],
             next_loaded: 0,
             composition_settles: 0,
+            plugins: Default::default(),
+            plugin_messages: Vec::new(),
         }
     }
     /// Hand over a presentation read on another thread ([`cmd::file::read_presentation_file`]);

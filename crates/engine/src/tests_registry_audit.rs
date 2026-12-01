@@ -38,6 +38,8 @@ const QUERIES: &[&str] = &[
     "comment.list",
     // Every slide's comment threads, filtered by open or resolved (Phase 7).
     "comment.threads",
+    // The installed plugins, from the preferences (Phase 7).
+    "plugin.list",
     "guide.list",
     // Distances between objects (Phase 3): geometry read off the slide.
     "arrange.measure",
@@ -162,6 +164,11 @@ const NOT_UNDO_STEPS: &[&str] = &[
     "review.endCompare",
     // Labs (Phase 5): a session preference, like the other preferences, not part of the deck.
     "labs.set",
+    // Plugins (Phase 7): installing, removing and granting file access change the preferences,
+    // not the deck (a plugin's run is an undo step of its own: `plugin.run`).
+    "plugin.import",
+    "plugin.remove",
+    "plugin.grant",
     // Media playback.
     "media.play",
     "media.pause",
@@ -177,6 +184,8 @@ const NOT_UNDO_STEPS: &[&str] = &[
 /// Commands from the lists above that touch files, the font database or other documents, which
 /// the behaviour check below doesn't run.
 const OUTSIDE_THE_DECK: &[&str] = &[
+    // Reads a plugin's files.
+    "plugin.import",
     "file.new",
     "file.open",
     "file.adopt",
