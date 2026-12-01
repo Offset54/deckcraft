@@ -56,8 +56,12 @@ fn contains(x: &Xfrm, px: f64, py: f64) -> bool {
 fn check(doc: &Presentation, slide: &Slide, label: &str, problems: &mut Vec<String>) {
     let ctx = Ctx::for_slide(doc, slide).unwrap();
     let (w, h) = (doc.slide_size.width, doc.slide_size.height);
+    // Library slides are master layouts (decision 008): the layout's artwork is drawn first, then
+    // the slide's placeholders at the boxes they inherit.
+    let mut placed: Vec<Shape> = ctx.layout.map(|l| l.shapes.iter().filter(|s| s.ph.is_none()).cloned().collect()).unwrap_or_default();
+    placed.extend(slide.shapes.iter().map(|s| Shape { xfrm: Some(resolve::xfrm(&ctx, s)), fill: resolve::fill(&ctx, s).0, ..s.clone() }));
     let mut flat = vec![];
-    flatten(&slide.shapes, false, None, &mut flat);
+    flatten(&placed, false, None, &mut flat);
     let (bg, bg_ph) = resolve::background(&ctx, Some(slide));
     let bg = fill_colors(&ctx, &bg, bg_ph);
     for (i, (sh, hidden, parent)) in flat.iter().enumerate() {

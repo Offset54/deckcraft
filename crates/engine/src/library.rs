@@ -8,8 +8,15 @@
 //! components the library adds to the deck the first time a layout needs them, so editing one
 //! main restyles every slide that uses it.
 //!
-//! Library slides are slide content on the Blank layout (PowerPoint sees groups of ordinary
-//! shapes), not master layouts with placeholders; `slide.fromLibrary` makes them.
+//! Library slides are built on master layouts with placeholders (owner decision 008, for
+//! `.pptx` compatibility): `slide.fromLibrary` builds the layout's frames, auto layout and
+//! components as above, lays them out once, then flattens the result into a layout of the deck's
+//! first master ([`to_layout`]). Its text becomes placeholders (the first `Title` a title
+//! placeholder, the rest body placeholders), its other shapes and the boxes of its frames become
+//! the layout's artwork, and the slide gets one placeholder for each text placeholder, holding
+//! the text and inheriting its place from the layout. The layout is made once per deck and reused.
+//! Placeholders do not reflow when their text changes (the owner accepted that); colours that
+//! name the kit's variables still follow its Light and Dark modes.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -1078,14 +1085,170 @@ pub(crate) fn build(doc: &mut Presentation, layout: &LayoutDef) -> Option<Vec<Sh
     Some(shapes)
 }
 
-/// A slide of `layout` on the deck's Blank layout (else its first).
-pub(crate) fn new_slide(doc: &mut Presentation, layout: &LayoutDef) -> Option<Slide> {
-    let shapes = build(doc, layout)?;
-    let lay = doc
-        .masters
-        .first()
-        .and_then(|m| m.layouts.iter().find(|l| l.kind == deckcraft_model::LayoutType::Blank).or(m.layouts.first()))
-        .map(|l| l.id)?;
+/// The name of the master layout made from library layout `def`.
+pub fn layout_name(def: &LayoutDef) -> String {
+    format!("Library: {}", def.name)
+}
+
+/// A slide of library layout `def` on its master layout in the deck's first master, made (and
+/// added to the master) the first time it is used. `None` when ids run out or the deck has no
+/// master.
+pub(crate) fn new_slide(doc: &mut Presentation, def: &LayoutDef) -> Option<Slide> {
+    let name = layout_name(def);
+    let existing = doc.masters.first()?.layouts.iter().find(|l| l.name == name).cloned();
+    let layout = match existing {
+        Some(l) => l,
+        None => {
+            let mut shapes = build(doc, def)?;
+            if let Some(ds) = doc.design.as_deref() {
+                deckcraft_model::variables::apply_bindings(ds, &mut shapes, &[]);
+            }
+            let flat = to_layout(&shapes, &mut || doc.alloc_id().map(ShapeId))?;
+            let blank = doc.masters.first()?.layouts.iter().find(|l| l.kind == deckcraft_model::LayoutType::Blank).cloned();
+            let l = deckcraft_model::Layout {
+                id: deckcraft_model::LayoutId(doc.alloc_id()?),
+                name,
+                kind: deckcraft_model::LayoutType::Custom,
+                shapes: flat,
+                background: None,
+                baseline_grid: None,
+                show_master_shapes: blank.as_ref().is_none_or(|b| b.show_master_shapes),
+                preserve: true,
+                color_map: None,
+                raw_ext: None,
+            };
+            Arc::make_mut(doc.masters.first_mut()?).layouts.push(l.clone());
+            l
+        }
+    };
+    let mut shapes = vec![];
+    for ph in layout.shapes.iter().filter(|s| s.ph.is_some()) {
+        shapes.push(Shape {
+            id: ShapeId(doc.alloc_id()?),
+            name: ph.name.clone(),
+            ph: ph.ph.clone(),
+            geom: ph.geom.clone(),
+            text: ph.text.clone(),
+            ..Default::default()
+        });
+    }
     let id = doc.alloc_id()?;
-    Some(Slide { id: deckcraft_model::SlideId(id), layout: lay, name: layout.name.into(), shapes, ..Default::default() })
+    Some(Slide { id: deckcraft_model::SlideId(id), layout: layout.id, name: def.name.into(), shapes, ..Default::default() })
+}
+
+/// A frame's box as a shape of its own: its fill, outline and effects on a rectangle, rounded by
+/// its corner radius. `None` when it draws nothing.
+fn frame_box(s: &Shape) -> Option<Shape> {
+    let x = s.xfrm?;
+    let filled = s.fill.as_ref().is_some_and(|f| !matches!(f, Fill::None));
+    let outlined = s.line.as_ref().is_some_and(|l| l.fill.as_ref().is_some_and(|f| !matches!(f, Fill::None)));
+    if !filled && !outlined && s.effects.is_none() {
+        return None;
+    }
+    let r = s.frame.map(|f| f.radius).filter(|r| r.is_finite() && *r > 0.0).unwrap_or(0.0);
+    let short = x.w.min(x.h);
+    let geom = if r > 0.0 && short > 0.0 {
+        Geom::Preset { name: "roundRect".into(), adj: vec![(r / short * 100_000.0).clamp(0.0, 50_000.0)] }
+    } else {
+        Geom::preset("rect")
+    };
+    Some(Shape {
+        id: s.id,
+        name: if s.name.is_empty() { "Box".into() } else { s.name.clone() },
+        xfrm: Some(x),
+        geom,
+        fill: s.fill.clone(),
+        line: s.line.clone(),
+        effects: s.effects.clone(),
+        hidden: s.hidden,
+        ..Default::default()
+    })
+}
+
+/// Text as a placeholder holds it: every paragraph says outright what a text box takes by
+/// default (no bullet, no indent, no space before, single spacing), so the master's body and
+/// title styles add nothing.
+fn plain_paragraphs(body: &mut TextBody) {
+    for p in &mut body.paragraphs {
+        let pp = &mut p.props;
+        pp.bullet.get_or_insert(deckcraft_model::text::Bullet::None);
+        pp.margin_left.get_or_insert(0.0);
+        pp.indent.get_or_insert(0.0);
+        pp.space_before.get_or_insert(Spacing::Pts(0.0));
+        pp.line_spacing.get_or_insert(Spacing::Pct(1.0));
+    }
+    let b = &mut body.body;
+    b.inset_t.get_or_insert(3.6);
+    b.inset_b.get_or_insert(3.6);
+    b.inset_l.get_or_insert(7.2);
+    b.inset_r.get_or_insert(7.2);
+    b.wrap.get_or_insert(true);
+}
+
+/// Flatten laid-out library shapes into a master layout's shapes, in drawing order: each frame's
+/// box and each shape without text as artwork, each shape with text as a placeholder (the first
+/// one named `Title` a title placeholder, the others body placeholders numbered from 10). Groups,
+/// auto layout, components and variable bindings are gone; their results stay. `id` gives new
+/// placeholder ids. `None` when ids run out.
+pub fn to_layout(shapes: &[Shape], id: &mut dyn FnMut() -> Option<ShapeId>) -> Option<Vec<Shape>> {
+    let mut out = vec![];
+    let mut idx = 10u32;
+    let mut titled = false;
+    fn rec(
+        list: &[Shape],
+        depth: usize,
+        out: &mut Vec<Shape>,
+        idx: &mut u32,
+        titled: &mut bool,
+        id: &mut dyn FnMut() -> Option<ShapeId>,
+    ) -> Option<()> {
+        if depth > 32 {
+            return Some(());
+        }
+        for s in list {
+            match &s.kind {
+                ShapeKind::Group { children, .. } if s.boolean.is_none() => {
+                    if let Some(b) = frame_box(s) {
+                        out.push(b);
+                    }
+                    rec(children, depth + 1, out, idx, titled, id)?;
+                }
+                _ => {
+                    let mut c = Shape {
+                        constraints: None,
+                        layout_child: None,
+                        bindings: vec![],
+                        instance: None,
+                        main_of: None,
+                        styles: None,
+                        node: None,
+                        ..s.clone()
+                    };
+                    let has_text = c.text.as_ref().is_some_and(|t| !t.text().trim().is_empty()) && matches!(c.kind, ShapeKind::Shape);
+                    if has_text {
+                        let kind = if !*titled && s.name == "Title" {
+                            *titled = true;
+                            deckcraft_model::PhType::Title
+                        } else {
+                            *idx = idx.saturating_add(1);
+                            deckcraft_model::PhType::Body
+                        };
+                        let n = if kind == deckcraft_model::PhType::Title { 0 } else { *idx };
+                        c.ph = Some(deckcraft_model::Placeholder { kind, idx: n, ..Default::default() });
+                        c.text_box = false;
+                        c.fill = Some(c.fill.clone().unwrap_or(Fill::None));
+                        c.line = Some(c.line.clone().unwrap_or(Line { fill: Some(Fill::None), ..Default::default() }));
+                        if let Some(t) = c.text.as_mut() {
+                            plain_paragraphs(t);
+                        }
+                        c.id = id()?;
+                    }
+                    out.push(c);
+                }
+            }
+        }
+        Some(())
+    }
+    rec(shapes, 0, &mut out, &mut idx, &mut titled, id)?;
+    Some(out)
 }

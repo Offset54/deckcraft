@@ -52,6 +52,10 @@ Made:
   [`packaging/slidecraft-installer-identity.patch`](packaging/slidecraft-installer-identity.patch)
   and isn't applied. The owner installs it on macOS, Windows and Linux first. The update channel
   and the macOS bundle and DMG rename are still to do.
+- **Phase 4 and 5 open questions** ([`decisions/008-phase-4-5-open-questions.md`](decisions/008-phase-4-5-open-questions.md)):
+  Smart Animate stays its own transition, the Labs flag stays an app preference, votes stay undo
+  steps, Dark palettes stay derived by rule, and **library layouts are now master layouts with
+  placeholders** (applied on `claude/phase-5-presenting`; reflow given up).
 - **Real-world test decks** live in the separate public repo
   [Offset54/slidecraft-pptx-corpus](https://github.com/Offset54/slidecraft-pptx-corpus), not here
   ([`pptx-corpus/`](pptx-corpus/manifest.md)).
@@ -92,7 +96,7 @@ Open (for the owner; context in [`recon.md`](recon.md) §11 and
   matches [`pptx-corpus/manifest.json`](pptx-corpus/manifest.json).
 - [`pptx-corpus/fetch.ps1`](pptx-corpus/fetch.ps1) downloads them, with Zenodo as a fallback.
 - Results ([`pptx-corpus/baseline.md`](pptx-corpus/baseline.md)): no crash and no hang. 13 of 14
-  decks pass. Deck 11 loses each narration's play length on save and reopen: the next corpus fix.
+  decks pass (run again on the Phase 5 branch at `dbc68f9` on 2026-11-30: same result). Deck 11 loses each narration's play length on save and reopen: the next corpus fix.
 - Open items, and details, are in [`pptx-corpus/HANDOFF.md`](pptx-corpus/HANDOFF.md).
 
 ## Where things are
