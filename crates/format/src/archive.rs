@@ -113,6 +113,7 @@ pub const FEATURES: &[(&str, &str)] = &[
     ("interactive", "polls and alignment scales with their votes"),
     ("prototypeLinks", "prototype links between slides"),
     ("talkLength", "a talk length for the presenter view"),
+    ("pinnedComments", "comment pins that follow the layer they are pinned to"),
 ];
 
 /// The [`FEATURES`] `p` uses, in that order.
@@ -170,6 +171,9 @@ pub fn features(p: &Presentation) -> Vec<String> {
         }
         if s.transition.as_ref().is_some_and(|t| t.kind == "smartAnimate") {
             on.insert("smartAnimate");
+        }
+        if s.comments.iter().any(|c| c.shape.is_some() && c.anchor.is_some()) {
+            on.insert("pinnedComments");
         }
     }
     FEATURES.iter().filter(|(name, _)| on.contains(name)).map(|(name, _)| (*name).to_string()).collect()

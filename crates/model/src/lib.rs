@@ -717,6 +717,18 @@ pub struct Comment {
     pub replies: Vec<Comment>,
     /// The shape the comment is attached to.
     pub shape: Option<ShapeId>,
+    /// Where the pin sits in `shape`'s box, as fractions of its width and height (`[0, 0]` is the
+    /// top left corner, `[1, 0]` the top right). With a shape, the engine keeps `x`/`y` at this
+    /// point after every edit, so the pin follows its layer when it moves, resizes or rotates.
+    /// Absent on comments made before Phase 7 and on comments not attached to a shape.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<[f64; 2]>,
+}
+
+impl Comment {
+    /// Largest fraction stored in [`Comment::anchor`]: a pin may sit a little outside its layer
+    /// (beside a small icon, say), but not anywhere at all.
+    pub const MAX_ANCHOR: f64 = 4.0;
 }
 
 /// A slide-wide grid of baselines (points from the slide's top edge). Lines of paragraphs with

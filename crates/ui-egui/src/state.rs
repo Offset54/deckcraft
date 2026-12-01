@@ -92,6 +92,9 @@ pub struct UiState {
     /// Comment the Review Previous/Next buttons last landed on: `(slide, index)`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub comment_focus: Option<(usize, usize)>,
+    /// Which threads the Comments pane and the canvas pins show: `all`, `open` or `resolved`
+    /// (Phase 7). Resolved pins are drawn only when the filter shows them.
+    pub comment_filter: String,
     /// Quick Access Toolbar buttons, left to right.
     pub qat: Vec<qat::QatItem>,
 }
@@ -126,6 +129,7 @@ impl Default for UiState {
             smartart_drafts: (0, vec![]),
             grayscale: false,
             comment_focus: None,
+            comment_filter: "all".into(),
             qat: qat::defaults(),
         }
     }

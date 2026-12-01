@@ -412,6 +412,28 @@ fn with_sc_transition(raw: Option<String>, t: Option<&deckcraft_model::Transitio
     Some(raw.unwrap_or_default() + &e.s)
 }
 
+/// `raw` plus the layers the slide's comment pins follow (`sc:commentPins`), when a thread is
+/// pinned to a shape written to the file. The reader takes them back out of the kept extensions.
+fn with_comment_pins(raw: Option<String>, comments: &[deckcraft_model::Comment], ids: &shapes::IdMap) -> Option<String> {
+    let pins: Vec<(usize, u32, f64, f64)> = comments
+        .iter()
+        .take(10_000)
+        .enumerate()
+        .filter_map(|(i, c)| {
+            let (id, [u, v]) = (c.shape?, c.anchor?);
+            (u.is_finite() && v.is_finite()).then_some((i, ids.get(id)?, u, v))
+        })
+        .collect();
+    if pins.is_empty() {
+        return raw;
+    }
+    let mut e = W::frag();
+    e.open("p:ext", A::new().a("uri", crate::opc::EXT_SC_COMMENT_PINS));
+    e.empty("sc:commentPins", A::new().a("xmlns:sc", crate::opc::NS_SC).a("data", serde_json::to_string(&pins).unwrap_or_default()));
+    e.close("p:ext");
+    Some(raw.unwrap_or_default() + &e.s)
+}
+
 /// The slide's extension list, plus the modern-comments anchor when the slide has a threaded
 /// comment part: the rel reference is how PowerPoint finds it.
 fn slide_ext_list(w: &mut W, raw: Option<&str>, comment_rel: Option<&str>) {
@@ -880,7 +902,12 @@ fn slide_xml(x: &mut Exp, o: &mut Out, s: &Slide, comment_rel: Option<&str>) -> 
     }
     slide_ext_list(
         &mut w,
-        with_sc_transition(with_modes(with_grid(s.raw_ext.clone(), s.baseline_grid), &s.modes, s.grid_style), s.transition.as_ref()).as_deref(),
+        with_comment_pins(
+            with_sc_transition(with_modes(with_grid(s.raw_ext.clone(), s.baseline_grid), &s.modes, s.grid_style), s.transition.as_ref()),
+            &s.comments,
+            &ids,
+        )
+        .as_deref(),
         comment_rel,
     );
     w.close("p:sld");

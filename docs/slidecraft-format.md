@@ -86,6 +86,7 @@ Feature names:
 | `interactive` | Polls and alignment scales, with their votes |
 | `prototypeLinks` | Prototype links (a slide link plus the animation that plays) |
 | `talkLength` | A talk length for the presenter view's pace |
+| `pinnedComments` | Comment pins that follow the layer they are pinned to (Phase 7: `Comment.anchor`, fractions of the layer's box) |
 
 ## 3. Document
 

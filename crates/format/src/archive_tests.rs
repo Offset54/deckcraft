@@ -124,6 +124,25 @@ fn the_manifest_lists_the_features_a_deck_uses() {
     assert!(features(&Presentation::default()).is_empty());
 }
 
+/// Phase 7: a comment pinned to a layer keeps its layer and anchor through the archive, and the
+/// manifest says the deck uses pinned comments. A deck without one stays as it was (no new keys).
+#[test]
+fn pinned_comments_survive_the_archive() {
+    use deckcraft_model::{Comment, ShapeId};
+    let mut p = crate::load(&samples()[0].1).unwrap();
+    let plain = save(&p).unwrap();
+    assert!(!read_manifest(&plain).unwrap().features.iter().any(|f| f == "pinnedComments"));
+    let slide = std::sync::Arc::make_mut(&mut p.slides[0]);
+    let id = slide.shapes.first().map(|s| s.id).unwrap_or(ShapeId(2));
+    slide.comments.push(Comment { text: "Pinned".into(), shape: Some(id), anchor: Some([0.5, 1.0]), x: 1.0, y: 2.0, ..Default::default() });
+    slide.comments.push(Comment { text: "Loose".into(), x: 3.0, y: 4.0, ..Default::default() });
+    let bytes = save(&p).unwrap();
+    assert!(read_manifest(&bytes).unwrap().features.iter().any(|f| f == "pinnedComments"));
+    let back = open(&bytes).unwrap().presentation;
+    assert_eq!(back.slides[0].comments, p.slides[0].comments);
+    assert_eq!(save(&back).unwrap(), bytes, "the same bytes when saved again");
+}
+
 #[test]
 fn a_newer_archive_opens_when_it_says_this_reader_can_and_is_refused_otherwise() {
     let p = crate::load(&samples()[0].1).unwrap();

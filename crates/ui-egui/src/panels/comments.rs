@@ -69,24 +69,57 @@ pub(super) fn comments(app: &mut SlideApp, ui: &mut Ui) {
     if ui.button("+ New Comment").clicked() {
         app.dialog = Some(crate::dialogs::Dialog::new("comment"));
     }
+    // Phase 7: which threads to show (the canvas pins follow the same filter).
+    ui.horizontal(|ui| {
+        for (key, label) in [("all", "All"), ("open", "Open"), ("resolved", "Resolved")] {
+            if ui.selectable_label(app.ui.comment_filter == key, label).clicked() {
+                app.ui.comment_filter = key.into();
+            }
+        }
+    });
     ui.separator();
-    let threads: Vec<(usize, Vec<deckcraft_model::Comment>)> = app
+    let filter = app.ui.comment_filter.clone();
+    let threads: Vec<(usize, Vec<(usize, deckcraft_model::Comment)>)> = app
         .session
         .active()
-        .map(|st| st.doc.slides.iter().enumerate().filter(|(_, sl)| !sl.comments.is_empty()).map(|(i, sl)| (i, sl.comments.clone())).collect())
+        .map(|st| {
+            st.doc
+                .slides
+                .iter()
+                .enumerate()
+                .map(|(i, sl)| {
+                    (i, sl.comments.iter().enumerate().filter(|(_, c)| shown(&filter, c)).map(|(j, c)| (j, c.clone())).collect::<Vec<_>>())
+                })
+                .filter(|(_, list)| !list.is_empty())
+                .collect()
+        })
         .unwrap_or_default();
     if threads.is_empty() {
-        ui.label(egui::RichText::new("No comments.").color(t.text_dim));
+        let none = match filter.as_str() {
+            "open" => "No open comments.",
+            "resolved" => "No resolved comments.",
+            _ => "No comments.",
+        };
+        ui.label(egui::RichText::new(none).color(t.text_dim));
         return;
     }
     let focus = app.ui.comment_focus;
     for (si, list) in threads {
         ui.label(egui::RichText::new(format!("Slide {}", si + 1)).font(theme::bold(12.0)).color(t.text_dim));
         ui.add_space(2.0);
-        for (i, c) in list.iter().enumerate() {
-            comment_card(app, ui, si, i, c, focus == Some((si, i)));
+        for (i, c) in &list {
+            comment_card(app, ui, si, *i, c, focus == Some((si, *i)));
             ui.add_space(6.0);
         }
+    }
+}
+
+/// Whether the Comments filter (`all`, `open`, `resolved`) shows thread `c`.
+pub(crate) fn shown(filter: &str, c: &deckcraft_model::Comment) -> bool {
+    match filter {
+        "open" => !c.resolved,
+        "resolved" => c.resolved,
+        _ => true,
     }
 }
 
@@ -117,6 +150,7 @@ fn comment_card(app: &mut SlideApp, ui: &mut Ui, slide: usize, index: usize, c: 
                     }
                     let when = c.date.replace('T', " ").trim_end_matches('Z').to_string();
                     let when = if c.resolved { format!("{when} · Resolved") } else { when };
+                    let when = if c.shape.is_some() { format!("{when} · Pinned to a layer") } else { when };
                     ui.label(egui::RichText::new(when).size(10.5).color(t.text_faint));
                 });
             });
@@ -167,5 +201,54 @@ fn comment_card(app: &mut SlideApp, ui: &mut Ui, slide: usize, index: usize, c: 
             ui.scroll_to_rect(shown.response.rect, Some(egui::Align::Center));
             ui.data_mut(|d| d.insert_temp(key, (slide, index)));
         }
+    }
+}
+
+/// Phase 7: the slide's comment pins on the canvas (Normal view, slides only), as the Comments
+/// filter shows them. Each pin is a bubble with the author's initials at the comment's place on the
+/// slide, which follows its layer; a resolved pin is drawn faded. Clicking a pin opens the
+/// Comments pane on its thread.
+pub(crate) fn canvas_pins(app: &mut SlideApp, ui: &Ui, painter: &egui::Painter, xf: crate::canvas::Xf) {
+    if app.ui.view != crate::state::ViewMode::Normal {
+        return;
+    }
+    let Some(st) = app.session.active().filter(|d| d.selection.target == deckcraft_engine::Target::Slides) else { return };
+    let slide = st.selection.slide;
+    let Some(sl) = st.doc.slides.get(slide) else { return };
+    let filter = app.ui.comment_filter.clone();
+    let pins: Vec<(usize, String, bool, egui::Pos2)> = sl
+        .comments
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| shown(&filter, c) && c.x.is_finite() && c.y.is_finite())
+        .map(|(i, c)| (i, c.initials.clone(), c.resolved, xf.to_screen(deckcraft_geom::Point::new(c.x, c.y))))
+        .collect();
+    if pins.is_empty() {
+        return;
+    }
+    let t = Tokens::get(ui.ctx());
+    let focus = app.ui.comment_focus;
+    let mut clicked = None;
+    for (i, initials, resolved, at) in pins {
+        // The bubble's point is the comment's place; the bubble sits above and to the right of it.
+        let r = 11.0;
+        let c = at + vec2(r, -r);
+        let rect = egui::Rect::from_center_size(c, vec2(2.0 * r + 2.0, 2.0 * r + 2.0));
+        let resp = ui.interact(rect, ui.scope_id().with(("comment-pin", slide, i)), Sense::click());
+        let focused = focus == Some((slide, i));
+        let fill = if resolved { t.text_faint } else { t.accent };
+        let fill = if resp.hovered() || focused { fill } else { fill.gamma_multiply(0.92) };
+        painter.add(egui::Shape::convex_polygon(vec![at, at + vec2(r * 0.9, -r * 0.2), at + vec2(r * 0.2, -r * 0.9)], fill, Stroke::NONE));
+        painter.circle(c, r, fill, Stroke::new(if focused { 2.5 } else { 1.5 }, Color32::WHITE));
+        let label = if initials.trim().is_empty() { "•".to_string() } else { initials.chars().take(2).collect() };
+        painter.text(c, Align2::CENTER_CENTER, label, theme::bold(9.5), Color32::WHITE);
+        if resp.clicked() {
+            clicked = Some(i);
+        }
+        resp.on_hover_text(if resolved { "Resolved comment" } else { "Comment" });
+    }
+    if let Some(i) = clicked {
+        app.ui.pane = Some("comments".into());
+        app.ui.comment_focus = Some((slide, i));
     }
 }

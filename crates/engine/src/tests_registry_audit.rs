@@ -36,6 +36,8 @@ const QUERIES: &[&str] = &[
     "picture.cropInfo",
     "animation.get",
     "comment.list",
+    // Every slide's comment threads, filtered by open or resolved (Phase 7).
+    "comment.threads",
     "guide.list",
     // Distances between objects (Phase 3): geometry read off the slide.
     "arrange.measure",

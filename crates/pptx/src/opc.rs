@@ -59,6 +59,11 @@ pub const EXT_SC_MODES: &str = "{E8B05D2C-71A4-4F3E-B96D-0C27A85F14D9}";
 /// `p:sld/p:extLst/p:ext/@uri` of a SlideCraft transition that PowerPoint shows as another
 /// (`sc:transition/@kind`, `@option`): Smart Animate, written as Morph (Objects).
 pub const EXT_SC_TRANSITION: &str = "{3C9E6B1A-58D2-4F07-A6B4-E2917D0C5F83}";
+/// `p:sld/p:extLst/p:ext/@uri` of the layers comment pins follow (`sc:commentPins/@data`, JSON
+/// `[[thread, file shape id, u, v], …]`: thread `thread` of the slide's comments is pinned at
+/// (`u`, `v`), fractions of that shape's box). The modern comment part keeps each pin's place on
+/// the slide (`p188:pos`), which is what PowerPoint shows.
+pub const EXT_SC_COMMENT_PINS: &str = "{4A1F7C3E-9B62-4D58-8E07-C5D3A2B19F64}";
 /// `p:showPr/p:extLst/p:ext/@uri` of the talk's target length (`sc:talkTarget/@secs`).
 pub const EXT_SC_TALK: &str = "{6E0B3F92-4D7C-48A1-B5E3-9C21F7A04D68}";
 pub const EXT_SC_DESIGN: &str = "{7D3A61F0-2C84-4B9E-A5D7-93E1F6C0B482}";

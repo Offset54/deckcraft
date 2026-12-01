@@ -9,6 +9,7 @@
 
 pub mod canvas;
 pub mod cmd;
+pub mod comments;
 pub mod compare;
 pub mod connect;
 pub mod design_system;
@@ -745,6 +746,8 @@ impl Session {
         canvas::settle_changed(&st.doc, &mut doc);
         design_system::settle_changed(&st.doc, &mut doc);
         connect::reroute(&mut doc, &sel);
+        // Last: pins sit on their layers' final boxes.
+        comments::follow(&st.doc, &mut doc);
         st.doc = Arc::new(doc);
         st.selection = sel;
         st.revision += 1;

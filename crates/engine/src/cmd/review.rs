@@ -6,7 +6,7 @@ use deckcraft_model::Comment;
 use serde_json::{Value, json};
 
 use super::{
-    CommandSpec, always, bad, base64_decode, bool_or, bool_param, cmd, f64_or, has_doc, has_slide, has_text, id_param, ok, str_param, usize_param,
+    CommandSpec, always, bad, base64_decode, bool_or, bool_param, cmd, f64_param, has_doc, has_slide, has_text, id_param, ok, str_param, usize_param,
 };
 use crate::{Result, Session, Target, UiRequest};
 
@@ -14,11 +14,56 @@ pub mod reading_order;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        cmd!("comment.add", "New Comment", ["Review", "Comments"], Some("Cmd+Alt+M"), "{text, x?, y?, id?: shape}", has_slide, add),
-        cmd!("comment.reply", "Reply", ["Comments"], None, "{index, text}", has_slide, reply),
+        cmd!(
+            "comment.add",
+            "New Comment",
+            ["Review", "Comments"],
+            Some("Cmd+Alt+M"),
+            "{text, x?, y?, id?: shape (pin it to that layer; default: the first selected shape), slide?, date?: ISO 8601} → {slide, index}; a pin on a layer follows it when it moves, resizes or rotates (without x/y it sits on the layer's top right corner)",
+            has_slide,
+            add
+        ),
+        cmd!("comment.reply", "Reply", ["Comments"], None, "{index, text, slide?, date?: ISO 8601} → {slide, index, reply}", has_slide, reply),
         cmd!("comment.delete", "Delete Comment", ["Review", "Comments"], None, "{index? | all?: bool}", has_slide, delete),
-        cmd!("comment.resolve", "Resolve Thread", ["Comments"], None, "{index, resolved?: bool}", has_slide, resolve),
+        cmd!("comment.resolve", "Resolve Thread", ["Comments"], None, "{index, resolved?: bool, slide?}", has_slide, resolve),
+        cmd!("comment.reopen", "Reopen Thread", ["Comments"], None, "{index, slide?}", has_slide, reopen),
+        cmd!(
+            "comment.edit",
+            "Edit Comment",
+            ["Comments"],
+            None,
+            "{index, text, reply?: index (edit that reply instead), slide?}",
+            has_slide,
+            edit_text
+        ),
+        cmd!(
+            "comment.move",
+            "Move Comment",
+            ["Comments"],
+            None,
+            "{index, x, y, slide?} (a pin on a layer keeps following it, from its new place)",
+            has_slide,
+            move_pin
+        ),
+        cmd!(
+            "comment.attach",
+            "Pin Comment to Layer",
+            ["Comments"],
+            None,
+            "{index, id?: shape | null (unpin), slide?} → {shape, anchor} (the pin stays where it is and follows the layer from now on)",
+            has_slide,
+            attach
+        ),
         cmd!(query "comment.list", "Comments", [], None, "{slide?} → comments", has_slide, list),
+        cmd!(
+            query "comment.threads",
+            "Comment Threads",
+            [],
+            None,
+            "{status?: open|resolved|all (default all), slide?} → [{slide, index, author, initials, text, date, resolved, x, y, shape, anchor, replies: [{author, text, date}]}] (every slide's threads in deck order, or one slide's)",
+            has_doc,
+            threads
+        ),
         cmd!(
             noundo "comment.next",
             "Next Comment",
@@ -139,30 +184,103 @@ fn now() -> String {
     iso_utc(now_secs())
 }
 
+/// A date given to `comment.add` / `comment.reply` (an import keeps the original dates; scripts
+/// that must give the same file every time name one): ISO 8601 characters only, 40 at most.
+fn date_param(p: &Value, cmd: &str) -> Result<String> {
+    match str_param(p, "date") {
+        None => Ok(now()),
+        Some(d) => {
+            let d = d.trim();
+            let ok = !d.is_empty() && d.len() <= 40 && d.chars().all(|c| c.is_ascii_digit() || matches!(c, '-' | ':' | 'T' | 'Z' | '.' | '+'));
+            if ok { Ok(d.to_string()) } else { Err(bad(cmd, format!("`date` is not an ISO 8601 date: {d}"))) }
+        }
+    }
+}
+
+/// The slide a comment command acts on: `slide`, else the current one.
+fn slide_index(s: &Session, p: &Value, cmd: &str) -> Result<usize> {
+    let st = s.doc()?;
+    let i = super::opt_usize_param(p, "slide", cmd)?.unwrap_or(st.selection.slide);
+    if i < st.doc.slides.len() { Ok(i) } else { Err(bad(cmd, format!("no slide {i}"))) }
+}
+
+/// Run `f` on thread `index` of the target slide (one undo step).
+fn with_thread<T>(s: &mut Session, p: &Value, cmd: &str, f: impl FnOnce(&mut Comment) -> Result<T>) -> Result<T> {
+    let i = usize_param(p, "index").ok_or_else(|| bad(cmd, "missing `index`"))?;
+    let slide = slide_index(s, p, cmd)?;
+    s.edit(|doc, _| {
+        let sl = Arc::make_mut(doc.slides.get_mut(slide).ok_or_else(|| bad(cmd, "no slide"))?);
+        let c = sl.comments.get_mut(i).ok_or_else(|| bad(cmd, "no such comment"))?;
+        f(c)
+    })
+}
+
+/// Comment text: what was typed, at most 10,000 characters.
+fn text_param(p: &Value, cmd: &str, required: bool) -> Result<String> {
+    match str_param(p, "text") {
+        Some(t) => Ok(t.chars().take(10_000).collect()),
+        None if required => Err(bad(cmd, "missing `text`")),
+        None => Ok(String::new()),
+    }
+}
+
 fn add(s: &mut Session, p: &Value) -> Result<Value> {
-    let text = str_param(p, "text").ok_or_else(|| bad("comment.add", "missing `text`"))?.to_string();
+    let cmd = "comment.add";
+    let text = text_param(p, cmd, true)?;
+    let date = date_param(p, cmd)?;
+    let slide = slide_index(s, p, cmd)?;
     let author = s.prefs.author.clone();
-    let shape = id_param(p, "id", "comment.add")?.or_else(|| s.active().and_then(|d| d.selection.shapes.first().copied()));
-    let (x, y) = (f64_or(p, "x", 10.0), f64_or(p, "y", 10.0));
-    s.edit(|doc, sel| {
-        let sl = Arc::make_mut(doc.slides.get_mut(sel.slide).ok_or_else(|| bad("comment.add", "no slide"))?);
+    let on_current = s.doc()?.selection.slide == slide;
+    // The first selected shape, as before, only when the pin goes on the slide being edited.
+    let shape = match id_param(p, "id", cmd)? {
+        Some(id) => Some(id),
+        None if on_current => s.active().and_then(|d| d.selection.shapes.first().copied()),
+        None => None,
+    };
+    let given = match (f64_param(p, "x"), f64_param(p, "y")) {
+        (Some(x), Some(y)) => Some(deckcraft_geom::Point::new(x, y)),
+        _ => None,
+    };
+    s.edit(|doc, _| {
+        let sl = doc.slides.get(slide).ok_or_else(|| bad(cmd, "no slide"))?;
+        if let Some(id) = shape
+            && deckcraft_model::find_shape(&sl.shapes, id).is_none()
+        {
+            return Err(bad(cmd, format!("slide {slide} has no shape {}", id.0)));
+        }
+        // A pin on a layer: where it was put, else the layer's top right corner.
+        let anchor = shape.and_then(|id| match given {
+            Some(pt) => crate::comments::anchor_at(doc, slide, &sl.shapes, id, pt),
+            None => Some([1.0, 0.0]),
+        });
+        let at = match (shape, anchor) {
+            (Some(id), Some(a)) => crate::comments::pin_point(doc, slide, &sl.shapes, id, a),
+            _ => None,
+        };
+        let (x, y) = at.or(given).map(|q| (q.x, q.y)).unwrap_or((10.0, 10.0));
+        let sl = Arc::make_mut(doc.slides.get_mut(slide).ok_or_else(|| bad(cmd, "no slide"))?);
         let initials: String = author.split_whitespace().filter_map(|w| w.chars().next()).collect();
-        sl.comments.push(Comment { author: author.clone(), initials, text, date: now(), x, y, resolved: false, replies: vec![], shape });
-        Ok(json!({"index": sl.comments.len() - 1}))
+        sl.comments.push(Comment { author: author.clone(), initials, text, date, x, y, resolved: false, replies: vec![], shape, anchor });
+        Ok(json!({"slide": slide, "index": sl.comments.len() - 1}))
     })
 }
 
 fn reply(s: &mut Session, p: &Value) -> Result<Value> {
-    let i = usize_param(p, "index").ok_or_else(|| bad("comment.reply", "missing `index`"))?;
-    let text = str_param(p, "text").unwrap_or("").to_string();
+    let cmd = "comment.reply";
+    let text = text_param(p, cmd, false)?;
+    let date = date_param(p, cmd)?;
     let author = s.prefs.author.clone();
-    s.edit(|doc, sel| {
-        let sl = Arc::make_mut(doc.slides.get_mut(sel.slide).ok_or_else(|| bad("comment.reply", "no slide"))?);
-        let c = sl.comments.get_mut(i).ok_or_else(|| bad("comment.reply", "no such comment"))?;
-        c.replies.push(Comment { author, text, date: now(), ..Default::default() });
-        Ok(())
+    let initials: String = author.split_whitespace().filter_map(|w| w.chars().next()).collect();
+    let slide = slide_index(s, p, cmd)?;
+    let index = usize_param(p, "index").unwrap_or_default();
+    let n = with_thread(s, p, cmd, |c| {
+        if c.replies.len() >= 1000 {
+            return Err(bad(cmd, "a thread holds at most 1,000 replies"));
+        }
+        c.replies.push(Comment { author, initials, text, date, ..Default::default() });
+        Ok(c.replies.len() - 1)
     })?;
-    ok()
+    Ok(json!({"slide": slide, "index": index, "reply": n}))
 }
 
 fn delete(s: &mut Session, p: &Value) -> Result<Value> {
@@ -196,20 +314,119 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn resolve(s: &mut Session, p: &Value) -> Result<Value> {
-    let i = usize_param(p, "index").ok_or_else(|| bad("comment.resolve", "missing `index`"))?;
     let v = bool_or(p, "resolved", true);
-    s.edit(|doc, sel| {
-        let sl = Arc::make_mut(doc.slides.get_mut(sel.slide).ok_or_else(|| bad("comment.resolve", "no slide"))?);
-        sl.comments.get_mut(i).ok_or_else(|| bad("comment.resolve", "no such comment"))?.resolved = v;
+    with_thread(s, p, "comment.resolve", |c| {
+        c.resolved = v;
         Ok(())
     })?;
     ok()
+}
+
+fn reopen(s: &mut Session, p: &Value) -> Result<Value> {
+    with_thread(s, p, "comment.reopen", |c| {
+        c.resolved = false;
+        Ok(())
+    })?;
+    ok()
+}
+
+fn edit_text(s: &mut Session, p: &Value) -> Result<Value> {
+    let cmd = "comment.edit";
+    let text = text_param(p, cmd, true)?;
+    let reply = super::opt_usize_param(p, "reply", cmd)?;
+    with_thread(s, p, cmd, |c| {
+        let target = match reply {
+            Some(r) => c.replies.get_mut(r).ok_or_else(|| bad(cmd, "no such reply"))?,
+            None => c,
+        };
+        target.text = text;
+        Ok(())
+    })?;
+    ok()
+}
+
+fn move_pin(s: &mut Session, p: &Value) -> Result<Value> {
+    let cmd = "comment.move";
+    let (Some(x), Some(y)) = (f64_param(p, "x"), f64_param(p, "y")) else {
+        return Err(bad(cmd, "`x` and `y` are required (slide points)"));
+    };
+    let i = usize_param(p, "index").ok_or_else(|| bad(cmd, "missing `index`"))?;
+    let slide = slide_index(s, p, cmd)?;
+    s.edit(|doc, _| {
+        let sl = doc.slides.get(slide).ok_or_else(|| bad(cmd, "no slide"))?;
+        let c = sl.comments.get(i).ok_or_else(|| bad(cmd, "no such comment"))?;
+        let anchor = c.shape.and_then(|id| crate::comments::anchor_at(doc, slide, &sl.shapes, id, deckcraft_geom::Point::new(x, y)));
+        let sl = Arc::make_mut(doc.slides.get_mut(slide).ok_or_else(|| bad(cmd, "no slide"))?);
+        let c = sl.comments.get_mut(i).ok_or_else(|| bad(cmd, "no such comment"))?;
+        c.x = x;
+        c.y = y;
+        if anchor.is_some() {
+            c.anchor = anchor;
+        }
+        Ok(())
+    })?;
+    ok()
+}
+
+fn attach(s: &mut Session, p: &Value) -> Result<Value> {
+    let cmd = "comment.attach";
+    let i = usize_param(p, "index").ok_or_else(|| bad(cmd, "missing `index`"))?;
+    let slide = slide_index(s, p, cmd)?;
+    let id = id_param(p, "id", cmd)?;
+    s.edit(|doc, _| {
+        let sl = doc.slides.get(slide).ok_or_else(|| bad(cmd, "no slide"))?;
+        let c = sl.comments.get(i).ok_or_else(|| bad(cmd, "no such comment"))?;
+        let anchor = match id {
+            Some(id) => {
+                if deckcraft_model::find_shape(&sl.shapes, id).is_none() {
+                    return Err(bad(cmd, format!("slide {slide} has no shape {}", id.0)));
+                }
+                Some(
+                    crate::comments::anchor_at(doc, slide, &sl.shapes, id, deckcraft_geom::Point::new(c.x, c.y))
+                        .ok_or_else(|| bad(cmd, "that shape has no box to pin to"))?,
+                )
+            }
+            None => None,
+        };
+        let sl = Arc::make_mut(doc.slides.get_mut(slide).ok_or_else(|| bad(cmd, "no slide"))?);
+        let c = sl.comments.get_mut(i).ok_or_else(|| bad(cmd, "no such comment"))?;
+        c.shape = id;
+        c.anchor = anchor;
+        Ok(json!({"shape": id.map(|i| i.0), "anchor": anchor}))
+    })
 }
 
 fn list(s: &mut Session, p: &Value) -> Result<Value> {
     let st = s.doc()?;
     let i = usize_param(p, "slide").unwrap_or(st.selection.slide);
     Ok(serde_json::to_value(st.doc.slides.get(i).map(|x| x.comments.clone()).unwrap_or_default()).unwrap_or_default())
+}
+
+fn threads(s: &mut Session, p: &Value) -> Result<Value> {
+    let cmd = "comment.threads";
+    let status = str_param(p, "status").unwrap_or("all");
+    let keep = |c: &Comment| match status {
+        "open" => Ok(!c.resolved),
+        "resolved" => Ok(c.resolved),
+        "all" => Ok(true),
+        other => Err(bad(cmd, format!("`status` is open, resolved or all, not {other}"))),
+    };
+    let only = super::opt_usize_param(p, "slide", cmd)?;
+    let st = s.doc()?;
+    let mut out = vec![];
+    for (si, sl) in st.doc.slides.iter().enumerate().filter(|(i, _)| only.is_none_or(|o| o == *i)) {
+        for (ci, c) in sl.comments.iter().enumerate() {
+            if !keep(c)? {
+                continue;
+            }
+            let replies: Vec<Value> = c.replies.iter().map(|r| json!({"author": r.author, "text": r.text, "date": r.date})).collect();
+            out.push(json!({
+                "slide": si, "index": ci, "author": c.author, "initials": c.initials, "text": c.text, "date": c.date,
+                "resolved": c.resolved, "x": c.x, "y": c.y, "shape": c.shape.map(|i| i.0), "anchor": c.anchor, "replies": replies,
+            }));
+        }
+    }
+    Ok(Value::Array(out))
 }
 
 /// Flat `(slide, comment index)` list in deck order.

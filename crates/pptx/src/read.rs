@@ -18,7 +18,7 @@ use deckcraft_geom::{Size, emu_to_pt};
 use deckcraft_model::text::TextBody;
 use deckcraft_model::{
     Background, Comment, CustomShow, EmbeddedFont, Geom, HeaderFooter, Layout, LayoutId, LayoutType, Master, MasterId, MediaId, MediaItem, PhType,
-    Presentation, Properties, Section, ShowSettings, Slide, SlideId, defaults,
+    Presentation, Properties, Section, ShapeId, ShowSettings, Slide, SlideId, defaults,
 };
 
 use crate::PptxError;
@@ -63,6 +63,9 @@ pub struct Imp<'a> {
     /// Chart parts whose sidecar capture was refused, with the retained-byte total it started from:
     /// the same start gives the same refusal, so the copy is not repeated.
     pub rejected_kept: HashMap<String, usize>,
+    /// The comment pins of the slide being read (`sc:commentPins`): thread, layer and anchor; the
+    /// slide's comments are read after its shapes.
+    pub comment_pins: Vec<(usize, ShapeId, [f64; 2])>,
     /// Bytes of chart parts decoded so far, rejected ones included (see `chart::MAX_CHART_DECODE_BYTES`).
     pub chart_decode_bytes: usize,
     /// Add-in tags parts, parsed once each, by normalized part name.
@@ -594,6 +597,7 @@ pub fn import_theme(bytes: &[u8]) -> Result<(deckcraft_model::theme::Theme, Vec<
         kept_charts: HashMap::new(),
         kept_chart_keys: vec![],
         rejected_kept: HashMap::new(),
+        comment_pins: Vec::new(),
         chart_decode_bytes: 0,
         tags_by_part: HashMap::new(),
         tag_bytes: 0,
@@ -659,6 +663,7 @@ pub(crate) fn import_with_chart_points(bytes: &[u8], chart_points_cap: usize) ->
         kept_charts: HashMap::new(),
         kept_chart_keys: vec![],
         rejected_kept: HashMap::new(),
+        comment_pins: Vec::new(),
         chart_decode_bytes: 0,
         tags_by_part: HashMap::new(),
         tag_bytes: 0,
@@ -866,6 +871,12 @@ fn read_slides(
             slide.notes = notes;
         }
         read_slide_comments(pkg, pres_part, &part, &mut slide, &mut owned_parts);
+        for (thread, shape, anchor) in std::mem::take(&mut imp.comment_pins) {
+            if let Some(c) = slide.comments.get_mut(thread) {
+                c.shape = Some(shape);
+                c.anchor = Some(anchor);
+            }
+        }
         file_slide_ids.insert(*file_id, *id);
         p.slides.push(Arc::new(slide));
     }
@@ -1513,16 +1524,38 @@ fn read_slide(imp: &mut Imp, part: &Part, doc: &Doc, id: SlideId, layout: Layout
     }
     s.baseline_grid = root.child("extLst").and_then(grid_ext);
     s.modes = root.child("extLst").map(modes_ext).unwrap_or_default();
+    imp.comment_pins = root.child("extLst").map(|l| comment_pins_ext(l, &ctx)).unwrap_or_default();
     s.grid_style = root
         .child("extLst")
         .and_then(|l| l.children_named("ext").find(|e| e.attr("uri") == Some(crate::opc::EXT_SC_MODES)))
         .and_then(|e| e.child("modes"))
         .and_then(|m| m.u32("gridStyle"));
     if let Some(ext) = root.child("extLst").filter(|e| !has_rel_refs(e)) {
-        let ours = |e: &El| matches!(e.attr("uri"), Some(u) if u == crate::opc::EXT_SC_GRID || u == crate::opc::EXT_SC_MODES || u == crate::opc::EXT_SC_TRANSITION);
+        let ours = |e: &El| matches!(e.attr("uri"), Some(u) if u == crate::opc::EXT_SC_GRID || u == crate::opc::EXT_SC_MODES || u == crate::opc::EXT_SC_TRANSITION || u == crate::opc::EXT_SC_COMMENT_PINS);
         s.raw_ext = Some(ext.elements().filter(|e| !ours(e)).map(|e| part.keep(e)).collect());
     }
     s
+}
+
+/// SlideCraft's comment pins in a slide's `p:extLst` (`sc:commentPins`): the threads pinned to a
+/// layer, with the layer's file id mapped to its id in the model. Pins naming no shape of the slide,
+/// and anchors that aren't finite, are left out; at most 10,000.
+fn comment_pins_ext(ext_lst: &El, ctx: &shapes::IdCtx) -> Vec<(usize, ShapeId, [f64; 2])> {
+    let data = ext_lst
+        .children_named("ext")
+        .find(|e| e.attr("uri") == Some(crate::opc::EXT_SC_COMMENT_PINS))
+        .and_then(|e| e.child("commentPins"))
+        .and_then(|m| m.attr("data").map(str::to_string))
+        .filter(|d| d.len() <= 1024 * 1024);
+    let pins: Vec<(usize, u32, f64, f64)> = data.and_then(|d| serde_json::from_str(&d).ok()).unwrap_or_default();
+    pins.into_iter()
+        .take(10_000)
+        .filter_map(|(thread, file_id, u, v)| {
+            let m = deckcraft_model::Comment::MAX_ANCHOR;
+            let ok = u.is_finite() && v.is_finite();
+            ok.then_some((thread, ctx.lookup(file_id)?, [u.clamp(-m, m), v.clamp(-m, m)]))
+        })
+        .collect()
 }
 
 /// SlideCraft's variable modes in a slide's `p:extLst` (at most 256 pairs).
@@ -1597,6 +1630,7 @@ fn read_comments(pkg: &Package, pres: &Part, root: &El, modern: bool) -> Vec<Com
             resolved: e.attr("status") == Some("resolved"),
             replies,
             shape: None,
+            anchor: None,
         }
     }
     root.children_named("cm").take(10_000).map(|c| one(c, &authors, 0, scale)).collect()
@@ -1711,6 +1745,7 @@ mod rollback_tests {
             kept_charts: HashMap::new(),
             kept_chart_keys: vec![],
             rejected_kept: HashMap::new(),
+            comment_pins: Vec::new(),
             chart_decode_bytes: 0,
             tags_by_part: HashMap::new(),
             tag_bytes: 0,

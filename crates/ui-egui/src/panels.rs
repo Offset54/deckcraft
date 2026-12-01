@@ -13,7 +13,7 @@ use crate::{SlideApp, widgets};
 mod animation;
 mod assets;
 mod background;
-mod comments;
+pub(crate) mod comments;
 pub(crate) mod crop_section;
 mod designer;
 mod effect_presets;
