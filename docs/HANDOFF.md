@@ -1,6 +1,6 @@
 # SlideCraft: handoff
 
-Status on 2026-11-30: Phase 6 done on `claude/phase-6-import-export` (from `claude/phase-5-presenting`, which holds Phases 0–5). Waiting for the owner's Phase 7 go-ahead and the `.slidecraft` name-clash decision ([`reports/phase-6.md`](reports/phase-6.md) §5); upstream merge deferred until 2026-12-14. Start here if you know nothing about this project.
+Status on 2026-12-01: Phase 6 done on `claude/phase-6-import-export`, which now also includes decision 008 (merged from `claude/phase-5-presenting` at `739f863`). `cargo xtask ci` is green after the merge, and the branch is ready for Phase 7 ([`reports/phase-6.md`](reports/phase-6.md) §6). Still open for the owner: the `.slidecraft` name clash and the other Phase 6 questions (§5); upstream merge deferred until 2026-12-14. Start here if you know nothing about this project.
 
 ## Goal
 
@@ -55,7 +55,7 @@ Made:
 - **Phase 4 and 5 open questions** ([`decisions/008-phase-4-5-open-questions.md`](decisions/008-phase-4-5-open-questions.md)):
   Smart Animate stays its own transition, the Labs flag stays an app preference, votes stay undo
   steps, Dark palettes stay derived by rule, and **library layouts are now master layouts with
-  placeholders** (applied on `claude/phase-5-presenting`; reflow given up).
+  placeholders** (applied on `claude/phase-5-presenting`, merged into `claude/phase-6-import-export`; reflow given up).
 - **Real-world test decks** live in the separate public repo
   [Offset54/slidecraft-pptx-corpus](https://github.com/Offset54/slidecraft-pptx-corpus), not here
   ([`pptx-corpus/`](pptx-corpus/manifest.md)).
@@ -84,9 +84,9 @@ Open (for the owner; context in [`recon.md`](recon.md) §11 and
 | 1: foundations | Done: golden images, `.pptx` round trip by pixels, command audit, undo bench | [`reports/phase-1.md`](reports/phase-1.md), [`command-audit.md`](command-audit.md), [`porting-log.md`](porting-log.md) |
 | 2: typography | Done: paragraph composer, hyphenation, optical margins, styles, baseline grid, threaded text, text wrap, table column formats | [`reports/phase-2.md`](reports/phase-2.md) |
 | 3: canvas and layout | Done on `claude/phase-3-canvas` (not yet merged into the main work branch): Grid view switch, editing inside groups, measurement, frames, constraints, auto layout, vector networks, editable booleans, blur and noise, Display P3 | [`reports/phase-3.md`](reports/phase-3.md), [`decisions/003-view-mode.md`](decisions/003-view-mode.md) |
-| 4: design system | Done on `claude/phase-4-design-system` (from `claude/phase-3-canvas`, with `claude/new-session-lm99ab` and `claude/owner-decisions` merged; now the most complete branch): variables with modes and aliases, paint/effect/grid styles, text styles on variables, components with variants, properties and overrides, the theme kit (every built-in theme in Light and Dark), a 34-layout library, Tidy up; a contact-sheet check of 544 slides for overflow, clipping and WCAG AA | [`reports/phase-4.md`](reports/phase-4.md) |
-| 5: presenting | Done on `claude/phase-5-presenting` (now the most complete branch): Smart Animate matching layers by stable node id and layer name through auto layout frames and component variants, mapped to PowerPoint's Morph; Rehearse Timings with Pause, Repeat and one undo step; talk length and pace in the presenter view; polls, alignment scales and prototype links behind the Labs flag; a 16.7 ms frame budget for Smart Animate and Morph on a 100-slide deck (2.4 ms and 3.8 ms median at 1×) | [`reports/phase-5.md`](reports/phase-5.md) |
-| 6: import/export | Done on `claude/phase-6-import-export` (now the most complete branch): the native `.slidecraft` archive (versioned, migration from the DeckCraft package, spec in [`slidecraft-format.md`](slidecraft-format.md), `file.inspectNative`, `deckcraft-cli inspect`); PDF/X-4 and PDF/A-2b (veraPDF passes PDF/A-2b on every sample and all 14 corpus decks); `.fig` frames and IDML pages imported as slides (`deckcraft-import`, `file.importDesign`); budgets: save/open a 100-slide archive 8 / 18.5 ms, PDF/X-4 export 3.6 s | [`reports/phase-6.md`](reports/phase-6.md) |
+| 4: design system | Done on `claude/phase-4-design-system`; library layouts became master layouts with placeholders in decision 008 (from `claude/phase-3-canvas`, with `claude/new-session-lm99ab` and `claude/owner-decisions` merged; now the most complete branch): variables with modes and aliases, paint/effect/grid styles, text styles on variables, components with variants, properties and overrides, the theme kit (every built-in theme in Light and Dark), a 34-layout library, Tidy up; a contact-sheet check of 544 slides for overflow, clipping and WCAG AA | [`reports/phase-4.md`](reports/phase-4.md) |
+| 5: presenting | Done on `claude/phase-5-presenting` (now the most complete branch): Smart Animate matching layers by stable node id and layer name through auto layout frames and component variants, mapped to PowerPoint's Morph; Rehearse Timings with Pause, Repeat and one undo step; talk length and pace in the presenter view; polls, alignment scales and prototype links behind the Labs flag; a 16.7 ms frame budget for Smart Animate and Morph on a 100-slide deck (2.4 ms and 3.8 ms median at 1×); decision 008 answered its open questions | [`reports/phase-5.md`](reports/phase-5.md), [`decisions/008-phase-4-5-open-questions.md`](decisions/008-phase-4-5-open-questions.md) |
+| 6: import/export | Done on `claude/phase-6-import-export` (now the most complete branch, with decision 008 merged and CI green; ready for Phase 7): the native `.slidecraft` archive (versioned, migration from the DeckCraft package, spec in [`slidecraft-format.md`](slidecraft-format.md), `file.inspectNative`, `deckcraft-cli inspect`); PDF/X-4 and PDF/A-2b (veraPDF passes PDF/A-2b on every sample and all 14 corpus decks); `.fig` frames and IDML pages imported as slides (`deckcraft-import`, `file.importDesign`); budgets: save/open a 100-slide archive 8 / 18.5 ms, PDF/X-4 export 3.6 s | [`reports/phase-6.md`](reports/phase-6.md) |
 | 7–8 | Not started | The brief, §4 |
 
 ## `.pptx` corpus
@@ -96,7 +96,7 @@ Open (for the owner; context in [`recon.md`](recon.md) §11 and
   matches [`pptx-corpus/manifest.json`](pptx-corpus/manifest.json).
 - [`pptx-corpus/fetch.ps1`](pptx-corpus/fetch.ps1) downloads them, with Zenodo as a fallback.
 - Results ([`pptx-corpus/baseline.md`](pptx-corpus/baseline.md)): no crash and no hang. 13 of 14
-  decks pass (run again on the Phase 5 branch at `dbc68f9` on 2026-11-30: same result). Deck 11 loses each narration's play length on save and reopen: the next corpus fix.
+  decks pass (run again on the Phase 5 branch at `dbc68f9` on 2026-11-30, and on the Phase 6 branch with decision 008 on 2026-12-01: same result). Deck 11 loses each narration's play length on save and reopen: the next corpus fix.
 - Open items, and details, are in [`pptx-corpus/HANDOFF.md`](pptx-corpus/HANDOFF.md).
 
 ## Where things are
@@ -104,7 +104,7 @@ Open (for the owner; context in [`recon.md`](recon.md) §11 and
 | What | Where |
 |---|---|
 | Main branch for the work | `Offset54/deckcraft` `claude/phase-6-import-export`. It contains every earlier branch: `claude/phase-5-presenting`, `claude/phase-4-design-system`, `claude/new-session-lm99ab` (Phases 0–2 and the corpus fixes), `claude/phase-3-canvas` and `claude/owner-decisions`. The fork's `main` is still at 2026-11-13. No PR |
-| Key commits | `87d4bbb` Phase 0 · `86be392` upstream v0.19.0 merge · `d16f329` Phase 1 report · `efe1de7` SlideCraft rebrand · `528c9d9` decision 001 corpus update · `15094d8` Phase 4 with owner decisions · `ce95dfe` `14cf576` `5080fde` Phase 5 arcs · `f3f9060` (P6.1–P6.2) `eb58f9d` (P6.3) Phase 6 arcs |
+| Key commits | `87d4bbb` Phase 0 · `86be392` upstream v0.19.0 merge · `d16f329` Phase 1 report · `efe1de7` SlideCraft rebrand · `528c9d9` decision 001 corpus update · `15094d8` Phase 4 with owner decisions · `ce95dfe` `14cf576` `5080fde` Phase 5 arcs · `f3f9060` (P6.1–P6.2) `eb58f9d` (P6.3) `c344e99` (P6.4) Phase 6 arcs · `739f863` decision 008 · `618dfa7` its merge into Phase 6 |
 | Corpus docs branch | `claude/pptx-corpus-manifest` at `e1504e7`, already merged here |
 | Brief's first commit | `claude/pensive-gates-mw50t6` at `4e7ddd2`; the same file is in this branch |
 | Test decks | `Offset54/slidecraft-pptx-corpus` `main` at `b94da4b` |
@@ -122,9 +122,10 @@ Open (for the owner; context in [`recon.md`](recon.md) §11 and
    - On Linux, install `libasound2-dev` and `mesa-vulkan-drivers`, and add the Rust target
      `wasm32-unknown-unknown` ([`recon.md`](recon.md) §12).
    - Run `CARGO_INCREMENTAL=0 cargo xtask ci`. With incremental builds, `target/` reaches 28 GB.
-3. Phase 6 is done; ask the owner for the Phase 7 go-ahead and for the decisions in
-   [`reports/phase-6.md`](reports/phase-6.md) §5, first the `.slidecraft` name clash (and those
-   still open in [`reports/phase-5.md`](reports/phase-5.md) §5, [`reports/phase-4.md`](reports/phase-4.md) §5 and [`reports/phase-3.md`](reports/phase-3.md) §5). Check the dates in decision 004 (2026-12-14). The installer patch (decision 007) still needs real
+3. Phase 6 is done and includes decision 008; Phase 7 starts from this branch. The decisions in
+   [`reports/phase-6.md`](reports/phase-6.md) §5 are still open, first the `.slidecraft` name
+   clash (and those still open in [`reports/phase-3.md`](reports/phase-3.md) §5; Phases 4 and 5
+   are answered by decision 008). Check the dates in decision 004 (2026-12-14). The installer patch (decision 007) still needs real
    installs and a choice of update channel (updater off, or `Offset54/deckcraft` releases).
 4. Phase 4's design system: `crates/model/src/{variables,design_styles,component,design_kit}.rs`,
    the engine's design pass `crates/engine/src/design_system.rs`, the library

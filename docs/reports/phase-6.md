@@ -3,7 +3,7 @@
 > **Date:** 2026-11-30 · **Branch:** `claude/phase-6-import-export` (from `claude/phase-5-presenting`
 > at `dbc68f9`) · **Commits:** `f3f9060` (P6.1–P6.2) · `eb58f9d` (P6.3) · the commit with this
 > report (P6.4: the sample deck, golden pictures, the GUI's PDF standard, a PDF/A fix, the
-> benchmarks and the docs)
+> benchmarks and the docs) · `618dfa7` merges decision 008 from the Phase 5 branch (§6)
 
 ## 1. What shipped
 
@@ -252,12 +252,67 @@ real-world `.fig` and IDML files (none may be committed; see §4).
    em (§3). The alternative, converting such fonts before embedding, is a craft-pdf change.
 6. **The mimetype** uses the vendor tree `vnd.offset54` (not registered with IANA). Say if it
    should name the product instead (`vnd.slidecraft.archive+zip`).
-7. **Still open from before:**
-   - Phase 5's questions (Smart Animate as its own transition, the Labs flag as an app
-     preference, votes as undo steps);
-   - Phase 4's (library layouts as slide content, rule-derived Dark palettes);
+7. **Answered since:** Phase 4's and Phase 5's questions were answered by
+   [decision 008](../decisions/008-phase-4-5-open-questions.md), now merged here (§6): Smart
+   Animate stays its own transition, the Labs flag stays an app preference, votes stay undo steps,
+   Dark palettes stay derived by rule, and library layouts become master layouts with
+   placeholders. **Still open from before:**
    - shared crates, branches and merging, the installer identity step (decision 007);
    - the craft-libs slots and the 2026-12-14 date (decision 004);
    - ROADMAP.md and the parity docs (upstream DeckCraft's) were not updated, as in Phases 2–5.
 8. **Corpus item 7** (deck 11 loses narration length on save) was not in scope. Phase 6 didn't
    touch the narration or media timing code.
+
+## 6. After merging decision 008
+
+On 2026-12-01 decision 008 (`739f863`, the last Phase 5 commit) was merged into this branch
+(`618dfa7`, no conflicts). It makes `slide.fromLibrary` build a `Library: <name>` master layout
+with placeholders instead of slide content. Everything was checked again on the merged tree.
+
+**What broke: nothing.** No Phase 6 test, sample or golden picture uses the library:
+- the Phase 6 sample is built from `.fig` and IDML imports, `add_slide` and `add_shape`;
+- the Phase 5 sample and its goldens don't use `slide.fromLibrary`;
+- the Phase 4 sample (`samples/phase-4.deckcraft`) was already rebuilt through MCP by decision
+  008 itself.
+
+So no code changed, no sample was rebuilt and **no golden picture was re-blessed**. The working
+tree was clean after the full run: every Phase 1–6 picture is byte-identical.
+
+| Check | Result after the merge |
+|---|---|
+| `CARGO_INCREMENTAL=0 cargo xtask ci` | **All 8 steps passed** (fmt, pdf-deps, clippy, test, doctest, assets, layers, wasm). Tests: 2,602 passed, 0 failed (2,601 at P6.4, plus decision 008's library test) |
+| Archive and `.pptx` round trips, samples | Pass in the test suite (archive → open → save gives the same bytes; `.pptx` by structure and pixels). Also run by hand with `deckcraft-cli convert`: each of the six samples gives the same bytes when saved to `.slidecraft` twice, and goes through `.pptx` and back |
+| PDF/A-2b, veraPDF 1.28.2 (profile 2b) | **Pass**: all six samples and the built-in sample. Negative control: a screen PDF fails, as it should |
+| PDF/X-4 structural checks (as in §3) | **Pass**: all six samples and the built-in sample |
+| Corpus, 14 decks at `b94da4b` (SHA-256 checked, kept outside the repo) | `.pptx` round trip: **13 of 14**, as before; deck 11 still loses each narration's play length (corpus item 7). PDF/A-2b (veraPDF) and PDF/X-4 checks: **14 of 14**. `.pptx` → `.slidecraft` → `.deckcraft` gives the same bytes as `.pptx` → `.deckcraft`: **14 of 14** |
+
+**Benchmarks, re-measured.** The bench deck was rebuilt from commands in the same shape as
+before: the Harbor kit, 66 library slides and 33 Dark duplicates coming in with Smart Animate,
+100 slides in all. The library slides now sit on 34 `Library: …` master layouts (45 layouts in
+all). Release build, 4-vCPU Linux container, `deckcraft-cli bench --runs 9`:
+
+| Step (100 slides) | Before (§3) | After decision 008 | Budget |
+|---|---|---|---|
+| Save `.slidecraft` | 8.0 ms | 14.1 ms | 500 ms ✔ |
+| Open `.slidecraft` | 18.5 ms | 26.8 ms | 1,500 ms ✔ |
+| Open an old package (migration) | 56.2 ms | 64.6 ms | 1,500 ms ✔ |
+| Export PDF/X-4 | 3.60 s | 4.42 s | 10 s ✔ |
+| Export PDF/A-2b | 3.44 s | 4.37 s | 10 s ✔ |
+| Import `.fig` / IDML, 100 frames or pages | 28.4 / 16.2 ms | 47.1 / 16.8 ms | 1,500 ms ✔ |
+| Open; mode switch | 21.4 ms; 5.3 ms | 23.2 ms; 2.5 ms | 1,500 ms / 100 ms ✔ |
+| Smart Animate frame, median (slowest) | 1.5 ms (2.8 ms) | 2.2 ms (4.2 ms) | 16.7 ms ✔ |
+| Morph frame, median (slowest) | — | 3.0 ms (5.4 ms) | 16.7 ms ✔ |
+
+All budgets still pass. The deck is a little bigger (55 KiB): the layouts carry the artwork.
+The mode switch is faster, because library slides no longer hold component instances. Times on
+this shared container vary by tens of percent between runs, so the small rises in save, open and
+export are within its noise.
+
+**Found while rebuilding the bench deck (not fixed here; it predates the merge):**
+`slide.fromLibrary` moves the current slide to the new one but leaves the slide selection on the
+slide that was selected before. A following `transition.set` with no `index` then changes the
+previously selected slide. `slide.new` resets the selection, and `slide.fromLibrary` should too.
+The bench script works around it with `slide.go` after each library slide.
+
+**Not changed:** the open Phase 6 questions in §5 (first the `.slidecraft` name clash), CI,
+`docs/upstream/`, the craft-libs pins and the installer patch.
