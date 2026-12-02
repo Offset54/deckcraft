@@ -117,6 +117,20 @@ pin the workspace already had for `craft-pdf` (`63196e6`); no pin moved.
 | IDML import | DesignCraft's IDML import (`crates/idml/`, onto DesignCraft's stories and frames) | Depended on `craft-idml` (package, spreads, pages, page items, stories, swatches); **re-implemented** the mapping onto slides in `deckcraft_import::idml` | DesignCraft's import targets its threaded-story document model; the host needs pages as slides, so only the reading is shared |
 | Test inputs for both | — | `deckcraft_import::fixtures`: `.fig` and IDML files written in code with the crates' own writers (`craft_fig::write_archive`, `craft_idml::write_package`) | No Figma- or InDesign-produced file may be committed (AGENTS.md §1.1) |
 
+## Phase 7: Comments, plugins, image hook, agent flow (2026-12-02)
+
+`craft-libs` was checked first: it has no plugin sandbox, comment model or outline flow. The
+plugin interpreter is `wasmi` from crates.io, as FigCraft uses it, so no craft-libs crate joins the
+fork plan's list (decision 004) and no pin moved.
+
+| Item | Source considered | Decision | Why |
+|---|---|---|---|
+| Pinned comments | FigCraft's comments (in its `imbl` document, MPL-2.0 store) | **Re-implemented** on DeckCraft's own `comment.*` and `Slide.comments`: an anchor in the layer's box, kept by an engine pass after every edit (`crates/engine/src/comments.rs`); `.pptx` keeps PowerPoint's modern comments and adds `sc:commentPins` | Decision 005 keeps comments only; DeckCraft already had threads and resolve |
+| Plugin sandbox | FigCraft's `figcraft-plugin` (`sandbox.rs`, `manifest.rs`, `wasmi`) | **Adapted** into `deckcraft-plugin`: the same metered interpreter, host-call pattern and limits; panels, widgets, settings and file saving left out; a **wall-clock limit added** (fuel handed out in slices); WebAssembly text accepted as a module | Self-contained and document-free, as Phase 0 expected; the time limit is the brief's |
+| Plugin policy | FigCraft's `crates/engine/src/extensions/plugins.rs` | **Adapted** into `crates/engine/src/plugins.rs`: deny list, read-only check, rollback of refused calls; file access through DeckCraft's automation roots (`AutomationRoots::none` unless granted) | DeckCraft's command registry and file checks differ from FigCraft's |
+| Image hook | — (decision 006) | Built here: `crates/engine/src/imagegen.rs` | No product is named; nothing to port |
+| "Make me a deck" | — | Built here: `crates/mcp/src/deck_flow.rs`, on commands only | The brief's proof of the command surface |
+
 ## Attribution carried over
 
 None in Phase 1: no code or asset was copied from FigCraft, DesignCraft or `craft-libs`. The new
@@ -134,3 +148,9 @@ Phase 6: `make_pdfx4` and its byte helpers in `crates/pdf/src/print.rs` are adap
 DesignCraft's `crates/pdf/src/pdfx.rs` and `transitions.rs` at `602c4ed` (MIT OR Apache-2.0);
 `NOTICE` carries that line. The Coated FOGRA39 output intent profile comes in through
 `craft-cms` (CC0-1.0) and is listed in `ATTRIBUTION.md`.
+
+Phase 7: the plugin sandbox and manifest (`crates/plugin/src/sandbox.rs`, `manifest.rs`) and the
+plugin policy (`crates/engine/src/plugins.rs`) are adapted from FigCraft at `e75a954` (MIT OR
+Apache-2.0); `NOTICE` carries that line. The sample deck, its pictures (drawn by a stub program in
+the test), the sample plugin and the golden pictures are contributor-original (`ATTRIBUTION.md`).
+
