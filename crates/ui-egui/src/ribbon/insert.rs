@@ -131,7 +131,16 @@ pub(super) fn insert(app: &mut SlideApp, ui: &mut Ui) {
         big(app, ui, Icon::Audio, "Audio", "app.insertAudioDialog", json!({}));
     });
     // Phase 7: plugins, where PowerPoint keeps its Add-ins.
-    group(ui, |ui| plugins_menu(app, ui));
+    group(ui, |ui| {
+        plugins_menu(app, ui);
+        // The image-generation hook, once the user has set up a program (Preferences).
+        if app.session.prefs.image_generator.is_some() {
+            let on = enabled(app, "picture.generateFill");
+            if ui.add_enabled(on, egui::Button::new("Generate Picture…")).clicked() {
+                app.dialog = Some(crate::dialogs::Dialog::new("generateFill"));
+            }
+        }
+    });
     // Labs: interactive slides (Preferences ▸ Labs).
     if app.session.prefs.labs_interactive {
         group(ui, |ui| {

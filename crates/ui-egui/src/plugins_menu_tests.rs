@@ -44,3 +44,29 @@ fn the_plugins_menu_runs_a_plugin_in_one_undo_step() {
     assert_eq!(st.history.undo.len(), undo + 1, "one undo step");
     assert_eq!(h.state().status.as_ref().map(|s| s.0.as_str()), Some("Stamped every slide"));
 }
+
+/// Preferences ▸ Image generation sets the hook's program (no command can), and empty turns it off.
+#[test]
+fn preferences_set_up_the_image_generator() {
+    let _gpu = crate::gpu_lock::gpu_lock();
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 1000.0)).build_ui_state(
+        |ui, app: &mut SlideApp| {
+            app.logic(ui.ctx());
+            app.ui(ui);
+        },
+        SlideApp::new(Session::with_new(), Services::default()),
+    );
+    h.run_steps(3);
+    h.state_mut().run("app.preferences", json!({})).unwrap();
+    h.run_steps(3);
+    assert!(h.query_by_label("Image generation").is_some());
+    h.get_by_label("Program:").click();
+    h.run_steps(1);
+    h.get_by_label("Program:").type_text("/usr/local/bin/make-picture");
+    h.run_steps(3);
+    shot(&mut h, "preferences-image-generation.png");
+    let g = h.state().session.prefs.image_generator.clone().expect("set up");
+    assert_eq!(g.program, "/usr/local/bin/make-picture");
+    assert_eq!(g.timeout_ms, 120_000);
+    assert!(h.state_mut().session.execute("picture.generatorInfo", &json!({})).unwrap()["configured"] == true);
+}

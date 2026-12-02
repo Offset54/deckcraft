@@ -40,6 +40,8 @@ const QUERIES: &[&str] = &[
     "comment.threads",
     // The installed plugins, from the preferences (Phase 7).
     "plugin.list",
+    // What the image-generation hook runs, from the preferences (Phase 7).
+    "picture.generatorInfo",
     "guide.list",
     // Distances between objects (Phase 3): geometry read off the slide.
     "arrange.measure",

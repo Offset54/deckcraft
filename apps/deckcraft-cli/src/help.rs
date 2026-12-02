@@ -148,7 +148,7 @@ and prints its answer as JSON. COMMAND [PARAMS] runs a command, as run --cmd doe
     },
     Subcommand {
         name: "mcp",
-        usage: "mcp [--connect PORT] [--sample] [--automation-read-root DIR]... [--automation-write-root DIR]...",
+        usage: "mcp [--connect PORT] [--sample] [--automation-read-root DIR]... [--automation-write-root DIR]... [--image-generator PROGRAM [--image-generator-arg ARG]... [--image-generator-timeout SECONDS]]",
         summary: "serve the commands to an agent over MCP on stdio",
         details: "Runs a Model Context Protocol server on stdin and stdout. It works on its own presentation without a
 window, or with --connect PORT (or host:port) on the SlideCraft app started with --control PORT.
@@ -157,7 +157,13 @@ window, or with --connect PORT (or host:port) on the SlideCraft app started with
 --automation-read-root DIR and --automation-write-root DIR confine every file the agent's commands read
 (open, pictures, audio, video) and write (save, export, PDF) to those folders, links followed. Repeat either
 flag to grant access to more folders; a root left out grants none of its access. They run the in-process
-server, so they conflict with --connect (a running app is not confined by them).",
+server, so they conflict with --connect (a running app is not confined by them).
+
+--image-generator PROGRAM turns on the image-generation hook (picture.generateFill): the program gets the
+prompt and size as JSON on its input and writes a PNG or JPEG (docs/image-generation.md). Add its arguments
+with --image-generator-arg, one per flag, and its time limit with --image-generator-timeout (default 120 s,
+at most 600). SlideCraft makes no network calls; whatever the program does is your choice. Off without the
+flag; no command turns it on.",
     },
     Subcommand {
         name: "bench",

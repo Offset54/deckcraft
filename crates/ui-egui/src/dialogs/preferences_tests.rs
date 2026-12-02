@@ -2,7 +2,7 @@
 //! window's close button put the settings back the way they were (#752, reported as #878).
 
 use deckcraft_engine::Session;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, Node};
 use serde_json::json;
 
@@ -69,8 +69,12 @@ fn options_cancel_undoes_every_editing_setting() {
         h.run_steps(1);
     }
     // The name field: it writes into the settings as it is typed.
-    // The name field is the last text input of the dialog (the label is a separate widget).
-    let name = h.get_all_by_role(egui::accesskit::Role::TextInput).last().expect("the name field is there");
+    // The name field: the text input its label names (the label is a separate widget; the image
+    // generation fields come after it since Phase 7, so it is no longer the last one).
+    let name = h
+        .query_all_by_label("Your name (comments):")
+        .find(|n| n.accesskit_node().role() == egui::accesskit::Role::TextInput)
+        .expect("the name field is there");
     name.click();
     h.run_steps(1);
     h.event(egui::Event::Text("Z".into()));

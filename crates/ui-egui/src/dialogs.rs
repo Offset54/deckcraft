@@ -39,6 +39,7 @@ fn title(id: &str) -> &'static str {
         "setupShow" => "Set Up Slide Show",
         "zoom" => "Zoom",
         "comment" => "New Comment",
+        "generateFill" => "Generate Picture Fill",
         "altText" => "Alt Text",
         "outline" => "Slides from Outline",
         "renameSection" => "Rename Section",

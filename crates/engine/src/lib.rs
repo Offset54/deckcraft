@@ -19,6 +19,7 @@ pub mod fonts;
 pub mod gif_export;
 pub mod guard;
 pub mod icons;
+pub mod imagegen;
 pub mod ink_replay;
 pub mod inkshape;
 pub mod io;
@@ -376,6 +377,10 @@ pub struct Prefs {
     /// from a manifest file are saved.
     #[serde(serialize_with = "plugins::persisted")]
     pub plugins: Vec<plugins::InstalledPlugin>,
+    /// The image-generation hook's program (Phase 7, decision 006); `None`: off. Set by the
+    /// person (Preferences, `--image-generator`), never by a command.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_generator: Option<imagegen::ImageGenerator>,
 }
 
 impl Default for Prefs {
@@ -402,6 +407,7 @@ impl Default for Prefs {
             units: deckcraft_geom::Unit::Inches,
             labs_interactive: false,
             plugins: Vec::new(),
+            image_generator: None,
         }
     }
 }
@@ -422,6 +428,7 @@ impl Prefs {
         if self.author.chars().count() > 256 {
             self.author = self.author.chars().take(256).collect();
         }
+        self.image_generator = self.image_generator.and_then(imagegen::ImageGenerator::sanitized);
         self
     }
 }

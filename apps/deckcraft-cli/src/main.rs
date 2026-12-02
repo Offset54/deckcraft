@@ -843,6 +843,8 @@ fn mcp(args: &[String]) -> Result<(), String> {
     let mut connect: Option<String> = None;
     let mut sample = false;
     let mut roots_args = automation_args::AutomationArgs::new(None, None);
+    // The image-generation hook's program (decision 006): the operator's choice, never a command's.
+    let mut generator: Option<deckcraft_engine::imagegen::ImageGenerator> = None;
     let mut it = args.iter().cloned();
     while let Some(a) = it.next() {
         if roots_args.consume(&a, &mut it)? {
@@ -851,6 +853,18 @@ fn mcp(args: &[String]) -> Result<(), String> {
         match a.as_str() {
             "--connect" => connect = Some(it.next().ok_or("--connect needs a port or host:port")?),
             "--sample" => sample = true,
+            "--image-generator" => {
+                let program = it.next().ok_or("--image-generator needs a program")?;
+                generator.get_or_insert_with(Default::default).program = program;
+            }
+            "--image-generator-arg" => {
+                let arg = it.next().ok_or("--image-generator-arg needs a value")?;
+                generator.get_or_insert_with(Default::default).args.push(arg);
+            }
+            "--image-generator-timeout" => {
+                let secs: u64 = it.next().and_then(|v| v.parse().ok()).ok_or("--image-generator-timeout needs whole seconds")?;
+                generator.get_or_insert_with(Default::default).timeout_ms = secs.saturating_mul(1000);
+            }
             "--help" | "-h" => {
                 outln!("{}", help_page("mcp"));
                 return Ok(());
@@ -859,6 +873,9 @@ fn mcp(args: &[String]) -> Result<(), String> {
         }
     }
     let roots = AutomationRoots::new(&roots_args.read_roots, &roots_args.write_roots)?;
+    if generator.is_some() && connect.is_some() {
+        return Err("--image-generator sets up the in-process server; a running app uses its own Preferences ▸ Image generation".into());
+    }
     if roots.is_some() && connect.is_some() {
         return Err("--automation-read-root and --automation-write-root confine the in-process server; a running app is not confined by them, \
 so drop --connect (or use --connect without the roots)"
@@ -868,6 +885,11 @@ so drop --connect (or use --connect without the roots)"
         Some(c) => Box::new(Remote::connect(&control_addr(&c)).map_err(|e| format!("can't reach the app at {c}: {e}"))?),
         None => {
             let mut h = Headless::new();
+            if let Some(g) = generator.take() {
+                let g = g.sanitized().ok_or("--image-generator needs a program")?;
+                eprintln!("deckcraft-cli: image generation runs `{}` (SlideCraft itself makes no network calls)", g.program);
+                h.session.prefs.image_generator = Some(g);
+            }
             // `--sample` is the operator's own choice, made before the roots come into force.
             if sample {
                 deckcraft_engine::sample::open_sample(&mut h.session).map_err(|e| e.to_string())?;

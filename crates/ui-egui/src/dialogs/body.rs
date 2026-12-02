@@ -34,6 +34,7 @@ pub(super) fn body(app: &mut SlideApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         "close" => dlg_close(app, ui, d),
         "zoom" => zoom_dialog(app, ui, d),
         "comment" => dlg_comment(app, ui, d),
+        "generateFill" => dlg_generate_fill(app, ui, d),
         "bullets" => dlg_bullets(app, ui, d),
         "action" => dlg_action(app, ui, d),
         "altText" => dlg_alt_text(app, ui, d),
@@ -375,6 +376,20 @@ fn dlg_comment(app: &mut SlideApp, ui: &mut Ui, d: &mut Dialog) -> bool {
     if ok && !v.trim().is_empty() {
         run(app, "comment.add", json!({"text": v}));
         app.ui.pane = Some("comments".into());
+    }
+    ok || cancel
+}
+
+/// Phase 7: the image-generation hook's prompt, for the selected shape or placeholder.
+fn dlg_generate_fill(app: &mut SlideApp, ui: &mut Ui, d: &mut Dialog) -> bool {
+    let program = app.session.prefs.image_generator.as_ref().map(|g| g.program.clone()).unwrap_or_default();
+    ui.label(egui::RichText::new(format!("Runs {program} on this computer and fills the selected shape with its picture.")).size(11.0));
+    let mut v = d.get("prompt", "");
+    ui.add(egui::TextEdit::multiline(&mut v).hint_text("Describe the picture").desired_rows(3).desired_width(320.0));
+    d.fields.insert("prompt".into(), v.clone());
+    let (ok, cancel) = buttons(ui, "Generate");
+    if ok && !v.trim().is_empty() {
+        run(app, "picture.generateFill", json!({"prompt": v}));
     }
     ok || cancel
 }
@@ -1404,6 +1419,8 @@ fn dlg_preferences(app: &mut SlideApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         let _ = ui.add(egui::TextEdit::singleline(&mut app.session.prefs.author)).labelled_by(label.id);
     });
     ui.add_space(8.0);
+    image_generator_prefs(app, ui);
+    ui.add_space(8.0);
     ui.label(egui::RichText::new("Labs").font(theme::bold(13.0)));
     ui.checkbox(&mut app.session.prefs.labs_interactive, "Interactive slides (polls, scales, prototype links)")
         .on_hover_text("Insert ▸ Interactive, and votes and prototype animations in the slide show. Still being tried out.");
@@ -1412,4 +1429,37 @@ fn dlg_preferences(app: &mut SlideApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         restore_preferences(app, d);
     }
     ok || cancel
+}
+
+/// Preferences ▸ Image generation (Phase 7, decision 006): the local program
+/// `picture.generateFill` runs. Empty turns the hook off; no command sets it.
+fn image_generator_prefs(app: &mut SlideApp, ui: &mut Ui) {
+    ui.label(egui::RichText::new("Image generation").font(theme::bold(13.0)));
+    let mut g = app.session.prefs.image_generator.clone().unwrap_or_default();
+    let mut args = g.args.join("\n");
+    let mut secs = (g.timeout_ms / 1000).max(1);
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        let label = ui.label("Program:");
+        changed |= ui.add(egui::TextEdit::singleline(&mut g.program).hint_text("off").desired_width(280.0)).labelled_by(label.id).changed();
+    });
+    ui.horizontal(|ui| {
+        let label = ui.label("Arguments (one per line):");
+        changed |= ui.add(egui::TextEdit::multiline(&mut args).desired_rows(2).desired_width(220.0)).labelled_by(label.id).changed();
+    });
+    ui.horizontal(|ui| {
+        ui.label("Time limit:");
+        changed |= ui.add(egui::DragValue::new(&mut secs).range(1..=600).suffix(" s")).changed();
+    });
+    ui.label(
+        egui::RichText::new(
+            "SlideCraft starts this program with the prompt and size, and uses the picture it writes. SlideCraft itself makes no network calls.",
+        )
+        .size(11.0),
+    );
+    if changed {
+        g.args = args.lines().map(str::trim).filter(|a| !a.is_empty()).map(str::to_string).collect();
+        g.timeout_ms = secs.saturating_mul(1000);
+        app.session.prefs.image_generator = g.sanitized();
+    }
 }
