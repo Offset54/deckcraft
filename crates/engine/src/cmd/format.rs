@@ -153,7 +153,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Text Transform",
             ["Shape Format", "Decorative Text Styles"],
             None,
-            "{preset: a prstTxWarp name or none, adj?: [finite raw guide values, at most 8]} — none clears the transform; omitted adj uses the preset's defaults",
+            "{preset: a prstTxWarp name or none, adj?: [finite raw guide values, at most 8], ids?} — none clears the transform; omitted adj uses the preset's defaults",
             has_text_or_shapes,
             text_warp
         ),
@@ -245,13 +245,13 @@ pub fn specs() -> Vec<CommandSpec> {
             has_text_or_shapes,
             tabs
         ),
-        cmd!("format.anchor", "Align Text", ["Home", "Paragraph"], None, "{anchor: top|middle|bottom}", has_text_or_shapes, anchor),
+        cmd!("format.anchor", "Align Text", ["Home", "Paragraph"], None, "{anchor: top|middle|bottom, ids?}", has_text_or_shapes, anchor),
         cmd!(
             "format.direction",
             "Text Direction",
             ["Home", "Paragraph"],
             None,
-            "{dir: horizontal|rotate90|rotate270|stacked}",
+            "{dir: horizontal|rotate90|rotate270|stacked, ids?}",
             has_text_or_shapes,
             direction
         ),
@@ -260,18 +260,26 @@ pub fn specs() -> Vec<CommandSpec> {
             "Columns",
             ["Home", "Paragraph"],
             None,
-            "{count?: 1-16, spacing?: pt between columns}; a key left out keeps the shape's value, and with neither the Columns dialog opens",
+            "{count?: 1-16, spacing?: pt between columns, ids?}; a key left out keeps the shape's value, and with neither the Columns dialog opens",
             has_text_or_shapes,
             columns
         ),
-        cmd!("format.autofit", "Autofit", ["Format Shape", "Text Box"], None, "{mode: none|shrink|resize}", has_text_or_shapes, autofit),
-        cmd!("format.wrap", "Wrap Text in Shape", ["Format Shape", "Text Box"], None, "{on: bool}", has_text_or_shapes, wrap),
+        cmd!(
+            "format.autofit",
+            "Autofit",
+            ["Format Shape", "Text Box"],
+            None,
+            "{mode: none|shrink|resize, ids?} (shrink: text the box can't hold is set smaller to fit)",
+            has_text_or_shapes,
+            autofit
+        ),
+        cmd!("format.wrap", "Wrap Text in Shape", ["Format Shape", "Text Box"], None, "{on: bool, ids?}", has_text_or_shapes, wrap),
         cmd!(
             "format.margins",
             "Text Box Margins",
             ["Format Shape", "Text Box"],
             None,
-            "{left?: pt, top?: pt, right?: pt, bottom?: pt}",
+            "{left?: pt, top?: pt, right?: pt, bottom?: pt, ids?}",
             has_text_or_shapes,
             margins
         ),

@@ -272,11 +272,18 @@ fn format_list_level(body: &mut TextBody, l: u8, f: &(dyn Fn(&mut deckcraft_mode
 }
 
 /// Apply body (text box) changes to the edited or selected shapes.
-pub(crate) fn format_body(s: &mut Session, f: &(dyn Fn(&mut deckcraft_model::text::BodyProps) + Send + Sync)) -> Result<Value> {
-    let st = s.doc()?;
-    let ids: Vec<ShapeId> = match &st.selection.text {
-        Some(t) if !t.notes => vec![t.shape],
-        _ => st.selection.shapes.clone(),
+/// Change the text box settings of the shapes in `ids`/`id` (Phase 7: agents name them), else of
+/// the text being edited or the selected shapes.
+pub(crate) fn format_body(s: &mut Session, p: &Value, f: &(dyn Fn(&mut deckcraft_model::text::BodyProps) + Send + Sync)) -> Result<Value> {
+    let named = p.get("ids").is_some() || p.get("id").is_some();
+    let ids: Vec<ShapeId> = if named {
+        crate::cmd::targets(s, p)?
+    } else {
+        let st = s.doc()?;
+        match &st.selection.text {
+            Some(t) if !t.notes => vec![t.shape],
+            _ => st.selection.shapes.clone(),
+        }
     };
     if ids.is_empty() {
         return Err(bad("format", "select a shape"));

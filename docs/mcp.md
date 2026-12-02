@@ -90,6 +90,7 @@ files it was given rather than guarding against other software on the computer.
 | `new_presentation`, `open_presentation`, `save_presentation`, `export` | Files: native `.deckcraft`, PowerPoint `.pptx`, PDF (slides, notes pages, handouts), PNG/JPEG, outline, animated GIF (size, seconds per slide, loop, slides) |
 | `inspect_document`, `inspect_slide` | Structure of the deck / one slide (shapes, text, placeholders, animations) |
 | `render_slide` | A slide as an image the model can look at |
+| `make_deck` | A deck from an outline (Markdown or JSON), through commands only ([below](#make-me-a-deck)) |
 | `add_slide`, `go_to_slide` | Slides by layout |
 | `add_shape`, `add_text_box`, `set_text` | Shapes and text |
 | `insert_picture`, `insert_table`, `insert_chart` | Content |
@@ -105,3 +106,72 @@ rect, text}`, `shape.connect {from, to, preset}`, `shape.freeform {points, close
 `chart.*` (`chart.options {textColor}` colours a chart's title, axes, legend and labels), `table.*`, `file.export {path, layout}` (PDF) or `{path, width, secondsPerSlide, loop}`
 (GIF). `deckcraft-cli describe COMMAND` prints any
 command's parameters.
+
+## Make me a deck
+
+`make_deck {outline, theme?, mode?, new?, previews?, save?}` (Phase 7) turns an outline into a
+deck. It calls nothing but SlideCraft's commands, the same ones `run_command` reaches, so an agent
+could make each call itself. It works the same headless and with `--connect`.
+
+1. `file.new` (unless `new: false`), then `design.kit {theme, mode}`: the theme as variables, in
+   Light or Dark.
+2. For each slide, a library layout: the one the outline names, else one picked by what the slide
+   holds (`slide.fromLibrary`). The picks:
+   - quote → Quote;
+   - one number → Big Number, two or three → Three Stats, four or more → Dashboard;
+   - two, three, four or more cards → Two Columns, Three Up, Four Up;
+   - one picture → Image Left or Right, two → Two Images, three → Gallery;
+   - "Agenda" with bullets → Agenda; other bullets → Title and Bullets;
+   - the last slide → Questions or Closing; a title alone → Statement, with a subtitle → Section.
+3. Its placeholders filled (`slide.library {slots: true}` says what each is for, `slide.inspect`
+   which shape holds it, `text.set`). Placeholders the outline leaves empty are removed
+   (`edit.delete`), so no sample text stays behind.
+4. Text that would overflow is shrunk to fit (`format.autofit {mode: shrink, ids}`).
+5. Pictures:
+   - framed where the layout shows them (`shape.insert`, `shape.altText` with the prompt);
+   - generated when the user has set up an image generator (`picture.generateFill`;
+     [image-generation.md](image-generation.md));
+   - more pictures than the layout has room for go in a row below the text, lined up with
+     `arrange.tidy`.
+6. Notes (`slide.notes`), then a preview of each slide (`ui.render`; `previews` is the scale,
+   0.5 by default, 0 for none) and `file.saveAs` when `save` is given.
+
+The outline, as Markdown:
+
+```markdown
+Theme: Harbor
+Mode: Dark
+
+# A year of open decks
+Making slides together, in the open
+Notes: Welcome.
+
+## What we built
+### Comments
+Pinned to the layer they are about.
+### Plugins
+Sandboxed, one undo step a run.
+
+## The year in numbers
+- 34 — layouts in the library
+- 0 — network calls
+
+## What people said {layout=quotePhoto}
+> We stopped fixing slides and started telling the story.
+— A reviewer
+![A lighthouse at dusk](lighthouse)
+```
+
+As JSON: `{theme?, mode?, slides: [{layout?, title, subtitle?, kicker?, bullets?, items?:
+[{heading, body}], stats?: [{value, label}], quote?, attribution?, images?: [prompt], notes?}]}`.
+
+Limits:
+- 200 slides;
+- 12 bullets, cards, numbers or pictures a slide;
+- 2,000 characters a text.
+
+A layout the library lacks is refused before anything is made. The answer lists each slide's
+layout, what was filled and removed, the pictures and Tidy's frame, and how many commands ran. It
+also holds one preview image per slide. [`samples/phase-7.slidecraft`](../samples/phase-7.slidecraft)
+is made this way (`crates/mcp/tests/it/phase7_sample.rs`).
+

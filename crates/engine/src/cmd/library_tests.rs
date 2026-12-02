@@ -234,3 +234,81 @@ fn a_decks_own_theme_collection_is_never_taken_for_the_kit() {
     assert_eq!(v.value_in(light), Some(&deckcraft_model::variables::VarValue::Color(deckcraft_color::Rgba::from_hex("123456").unwrap())));
     assert_eq!(v.values.len(), 2, "untouched");
 }
+
+/// Phase 7: what an agent needs to fill a library slide. `slide.library {slots: true}` names each
+/// layout's text placeholders (as slide.inspect reports them) and where its pictures stand in;
+/// the placeholders of a slide made from it match, in order. `SLIDECRAFT_SLOTS=<file>` writes the
+/// listing.
+#[test]
+fn the_library_describes_each_layouts_slots_and_pictures() {
+    let mut s = Session::with_new();
+    s.execute("design.kit", &json!({"theme": "Harbor"})).unwrap();
+    let before = s.doc().unwrap().doc.clone();
+    let lib = s.execute("slide.library", &json!({"slots": true})).unwrap();
+    assert!(*s.doc().unwrap().doc == *before, "listing slots leaves the deck alone");
+    if let Ok(path) = std::env::var("SLIDECRAFT_SLOTS") {
+        crate::io::write_file(&path, serde_json::to_string_pretty(&lib).unwrap().as_bytes()).unwrap();
+    }
+    let layouts = lib["layouts"].as_array().unwrap();
+    assert_eq!(layouts.len(), crate::library::layouts().len());
+    for l in layouts {
+        let slots = l["slots"].as_array().unwrap_or_else(|| panic!("{l}"));
+        assert!(!slots.is_empty(), "{} has text slots", l["id"]);
+        let made = s.execute("slide.fromLibrary", &json!({"layout": l["id"]})).unwrap();
+        let shapes = s.execute("slide.inspect", &json!({"index": made["index"]})).unwrap()["shapes"].as_array().unwrap().clone();
+        let phs: Vec<String> = shapes
+            .iter()
+            .filter(|x| x.get("placeholder").is_some())
+            .map(|x| if x["placeholder"] == "title" { "title".to_string() } else { x["placeholderIdx"].to_string() })
+            .collect();
+        let want: Vec<String> = slots.iter().map(|x| x["placeholder"].as_str().unwrap().to_string()).collect();
+        assert_eq!(phs, want, "{}: the slide's placeholders are the listed slots, in order", l["id"]);
+        for slot in slots {
+            assert!(["display", "title", "heading", "body", "caption", "number"].contains(&slot["role"].as_str().unwrap()), "{slot}");
+            assert!(!slot["sample"].as_str().unwrap().is_empty(), "{slot}");
+        }
+    }
+    let pics = |id: &str| layouts.iter().find(|l| l["id"] == id).unwrap()["pictures"].as_array().unwrap().len();
+    assert_eq!((pics("imageLeft"), pics("twoImages"), pics("gallery"), pics("bullets")), (1, 2, 3, 0));
+    let quote = layouts.iter().find(|l| l["id"] == "quote").unwrap()["slots"].as_array().unwrap().clone();
+    assert!(quote.iter().any(|x| x["layer"] == "Quote") && quote.iter().any(|x| x["layer"] == "Attribution"), "{quote:?}");
+    let stats = layouts.iter().find(|l| l["id"] == "stats").unwrap()["slots"].as_array().unwrap().clone();
+    assert_eq!(stats.iter().filter(|x| x["layer"] == "Value").count(), 3);
+    // Without `slots`, the plain listing as before.
+    assert!(s.execute("slide.library", &json!({})).unwrap()["layouts"][0].get("slots").is_none());
+}
+
+/// A library slide becomes the selected slide too, so a following command without an index acts
+/// on it (found in Phase 6: transition.set changed the slide selected before).
+#[test]
+fn from_library_selects_the_new_slide() {
+    let mut s = Session::with_new();
+    let made = s.execute("slide.fromLibrary", &json!({"layout": "quote"})).unwrap();
+    let st = s.doc().unwrap();
+    assert_eq!(st.selection.slide, made["index"].as_u64().unwrap() as usize);
+    assert_eq!(st.selection.slides, vec![deckcraft_model::SlideId(made["id"].as_u64().unwrap() as u32)]);
+    s.execute("transition.set", &json!({"kind": "fade"})).unwrap();
+    let st = s.doc().unwrap();
+    assert!(st.doc.slides[0].transition.is_none(), "the slide selected before is untouched");
+    assert_eq!(st.doc.slides[1].transition.as_ref().map(|t| t.kind.as_str()), Some("fade"));
+}
+
+/// Text box settings take `ids` (Phase 7): an agent sets them without selecting first.
+#[test]
+fn text_box_settings_take_ids_without_a_selection() {
+    let mut s = Session::with_new();
+    let id = s.execute("shape.insert", &json!({"preset": "rect", "rect": [10, 10, 100, 40], "text": "Hello"})).unwrap()["id"].clone();
+    s.execute("text.exit", &json!({})).unwrap();
+    s.execute("edit.deselect", &json!({})).unwrap();
+    s.execute("format.autofit", &json!({"mode": "shrink", "ids": [id]})).unwrap();
+    s.execute("format.anchor", &json!({"anchor": "bottom", "ids": [id]})).unwrap();
+    let st = s.doc().unwrap();
+    let sh = st.shape(deckcraft_model::ShapeId(id.as_u64().unwrap() as u32)).unwrap();
+    let body = &sh.text.as_ref().unwrap().body;
+    assert!(matches!(body.autofit, Some(deckcraft_model::text::AutoFit::Shrink { .. })));
+    assert_eq!(body.anchor, Some(deckcraft_model::text::Anchor::Bottom));
+    // Still refused with neither ids nor a selection.
+    assert!(s.execute("format.autofit", &json!({"mode": "shrink"})).is_err());
+    // A command that doesn't take ids stays refused rather than acting on nothing.
+    assert!(s.execute("format.bold", &json!({"ids": [id]})).is_err());
+}

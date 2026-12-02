@@ -333,7 +333,7 @@ pub(super) fn anchor(s: &mut Session, p: &Value) -> Result<Value> {
         "bottom" | "b" => Anchor::Bottom,
         _ => Anchor::Top,
     };
-    format_body(s, &move |b| b.anchor = Some(a))
+    format_body(s, p, &move |b| b.anchor = Some(a))
 }
 
 pub(super) fn direction(s: &mut Session, p: &Value) -> Result<Value> {
@@ -343,7 +343,7 @@ pub(super) fn direction(s: &mut Session, p: &Value) -> Result<Value> {
         "stacked" => TextDir::Stacked,
         _ => TextDir::Horizontal,
     };
-    format_body(s, &move |b| b.vert = Some(d))
+    format_body(s, p, &move |b| b.vert = Some(d))
 }
 
 /// The edited or first selected shape's columns as drawn: the count and the spacing in points.
@@ -379,7 +379,7 @@ pub(super) fn columns(s: &mut Session, p: &Value) -> Result<Value> {
         s.ui_requests.push(crate::UiRequest::Dialog { id: "columns".into(), params: json!({"count": count, "spacing": spacing}) });
         return ok();
     }
-    format_body(s, &move |b| {
+    format_body(s, p, &move |b| {
         if let Some(n) = count {
             b.columns = Some(n);
         }
@@ -395,17 +395,17 @@ pub(super) fn autofit(s: &mut Session, p: &Value) -> Result<Value> {
         "resize" | "shape" => AutoFit::Shape,
         _ => AutoFit::None,
     };
-    format_body(s, &move |b| b.autofit = Some(m))
+    format_body(s, p, &move |b| b.autofit = Some(m))
 }
 
 pub(super) fn wrap(s: &mut Session, p: &Value) -> Result<Value> {
     let on = bool_or(p, "on", true);
-    format_body(s, &move |b| b.wrap = Some(on))
+    format_body(s, p, &move |b| b.wrap = Some(on))
 }
 
 pub(super) fn margins(s: &mut Session, p: &Value) -> Result<Value> {
     let (l, t, r, b) = (f64_param(p, "left"), f64_param(p, "top"), f64_param(p, "right"), f64_param(p, "bottom"));
-    format_body(s, &move |bp| {
+    format_body(s, p, &move |bp| {
         if l.is_some() {
             bp.inset_l = l.map(|v| v.max(0.0));
         }

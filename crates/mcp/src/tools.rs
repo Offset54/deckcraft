@@ -163,6 +163,23 @@ pub fn tool_definitions() -> Vec<Value> {
             true,
         ),
         tool(
+            "make_deck",
+            "Make a deck from an outline",
+            "Build a deck from an outline, through SlideCraft's commands only: a library layout for each slide (picked by what it holds, or named), its placeholders filled (empty ones removed), the theme and mode as variables, pictures placed (and generated when the user set up an image generator), loose pictures lined up with Tidy, overflowing text shrunk to fit, notes, then previews. The outline is Markdown (`# Deck title`, `## Slide title {layout=quote}`, `- bullet`, `- 92% — label`, `### Card` + text, `> quote`, `— Name`, `![picture prompt](x)`, `Notes:`, and `Theme:` / `Mode:` lines before the first heading) or JSON ({theme?, mode?, slides: [{layout?, title, subtitle?, kicker?, bullets?, items?: [{heading, body}], stats?: [{value, label}], quote?, attribution?, images?: [prompt], notes?}]}). Returns what each slide got and a preview of each.",
+            obj(
+                json!({
+                    "outline": {"description": "Markdown text, or the JSON outline object"},
+                    "theme": string("Built-in theme (overrides the outline's)"),
+                    "mode": string("Light or Dark (overrides the outline's)"),
+                    "new": boolean("Start a new presentation (default true); false adds the slides after the open deck's"),
+                    "previews": num("Preview scale (default 0.5; 0 for none)"),
+                    "save": string("Save the deck here when done")
+                }),
+                &["outline"],
+            ),
+            false,
+        ),
+        tool(
             "render_slide",
             "Render slide",
             "Render a slide to a PNG image and return it, to check your work visually.",
@@ -400,6 +417,7 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, a: &Value) -> ToolResult {
         "export" => wrap(exec(b, "file.export", a)),
         "inspect_document" => wrap(b.call("document.inspect", json!({}))),
         "inspect_slide" => wrap(exec(b, "slide.inspect", a)),
+        "make_deck" => make_deck(b, &a),
         "render_slide" => match b.call("ui.render", a.clone()) {
             Ok(v) => match v.get("png").and_then(Value::as_str) {
                 Some(png) => {
@@ -498,5 +516,33 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, a: &Value) -> ToolResult {
             wrap(b.call(m, a.get("params").cloned().unwrap_or(json!({}))))
         }
         other => ToolResult::error(format!("unknown tool `{other}`")),
+    }
+}
+
+/// `make_deck`: the outline built through commands ([`crate::deck_flow`]); the summary as text
+/// first, then one image per slide.
+fn make_deck(b: &mut dyn Backend, a: &Value) -> ToolResult {
+    let mut outline = match crate::deck_flow::Outline::parse(a.get("outline").unwrap_or(&Value::Null)) {
+        Ok(o) => o,
+        Err(e) => return ToolResult::error(e),
+    };
+    if let Some(t) = a.get("theme").and_then(Value::as_str) {
+        outline.theme = Some(t.to_string());
+    }
+    if let Some(m) = a.get("mode").and_then(Value::as_str) {
+        outline.mode = Some(m.to_string());
+    }
+    let opts = crate::deck_flow::Options {
+        new: a.get("new").and_then(Value::as_bool).unwrap_or(true),
+        preview_scale: a.get("previews").and_then(Value::as_f64).filter(|v| v.is_finite()).unwrap_or(0.5).clamp(0.0, 2.0),
+        save: a.get("save").and_then(Value::as_str).map(str::to_string),
+    };
+    match crate::deck_flow::make(b, &outline, &opts) {
+        Ok(made) => {
+            let mut content = vec![json!({"type": "text", "text": serde_json::to_string_pretty(&made.summary).unwrap_or_default()})];
+            content.extend(made.previews.into_iter().map(|(_, png)| json!({"type": "image", "data": png, "mimeType": "image/png"})));
+            ToolResult { content, is_error: false }
+        }
+        Err(e) => ToolResult::error(e),
     }
 }

@@ -1,7 +1,8 @@
 ;; Stamp slides: a SlideCraft plugin written in WebAssembly text (no toolchain needed; SlideCraft
 ;; compiles it when the plugin is imported). It puts a stamp on every slide by running commands:
-;; slide.go to each slide in turn (until there is no next one), insert.textBox, text.exit, then the
-;; stamp's look (format.size, format.bold, format.color) and its layer name (shape.rename).
+;; slide.go to each slide in turn (until there is no next one), insert.textBox (bottom left), text.exit, then the
+;; stamp's look (format.size, format.bold, format.color), its layer name (shape.rename) and a white box
+;; behind it (shape.fill).
 ;; The run is one undo step.
 ;;
 ;; Memory: the input JSON at 0 (at most 32 KiB), fixed strings from 40000, the JSON being built
@@ -23,10 +24,11 @@
   (data (i32.const 40060) "format.bold")           ;; 11
   (data (i32.const 40080) "format.color")          ;; 12
   (data (i32.const 40100) "shape.rename")          ;; 12
+  (data (i32.const 40120) "shape.fill")            ;; 10
   ;; JSON pieces.
   (data (i32.const 40200) "{\"index\":")           ;; 9
   (data (i32.const 40220) "}")                     ;; 1
-  (data (i32.const 40230) "{\"rect\":[24,18,240,40],\"text\":\"") ;; 31
+  (data (i32.const 40230) "{\"rect\":[24,494,240,36],\"text\":\"") ;; 32
   (data (i32.const 40270) "\"}")                   ;; 2
   (data (i32.const 40280) "{}")                    ;; 2
   (data (i32.const 40290) "{\"size\":20}")         ;; 11
@@ -93,6 +95,8 @@
         (br $c))))
   (func $built (result i32) (i32.sub (global.get $out) (i32.const 50000)))
   (data (i32.const 40590) "0")
+  ;; A white box, so the stamp reads on any slide (over a picture too).
+  (data (i32.const 40610) "{\"color\":\"#FFFFFF\"}") ;; 19
 
   ;; Run command `id` with the JSON built; on failure, make its message the run's output.
   (func $run (param $id i32) (param $id_len i32) (result i32)
@@ -129,7 +133,7 @@
         (br_if $no_more (call $call (i32.const 40000) (i32.const 8) (i32.const 50000) (call $built)))
         ;; insert.textBox {"rect": […], "text": "<stamp>"}
         (call $start)
-        (call $put (i32.const 40230) (i32.const 31))
+        (call $put (i32.const 40230) (i32.const 32))
         (call $put (local.get $label) (local.get $label_len))
         (call $put (i32.const 40270) (i32.const 2))
         (if (call $run (i32.const 40010) (i32.const 14)) (then (return (i32.const 1))))
@@ -138,6 +142,7 @@
         (if (call $run_with (i32.const 40060) (i32.const 11) (i32.const 40310) (i32.const 11)) (then (return (i32.const 1))))
         (if (call $run_with (i32.const 40080) (i32.const 12) (i32.const 40330) (i32.const 19)) (then (return (i32.const 1))))
         (if (call $run_with (i32.const 40100) (i32.const 12) (i32.const 40360) (i32.const 16)) (then (return (i32.const 1))))
+        (if (call $run_with (i32.const 40120) (i32.const 10) (i32.const 40610) (i32.const 19)) (then (return (i32.const 1))))
         (call $log (i32.const 40540) (i32.const 15))
         (local.set $slide (i32.add (local.get $slide) (i32.const 1)))
         (br $each)))

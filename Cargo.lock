@@ -1406,6 +1406,7 @@ dependencies = [
  "deckcraft-import",
  "deckcraft-model",
  "deckcraft-render",
+ "image",
  "log",
  "serde_json",
 ]

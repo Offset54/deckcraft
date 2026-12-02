@@ -35,7 +35,15 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             from_library
         ),
-        cmd!(query "slide.library", "Layout Library", [], None, "{} → {layouts: [{id, name}]}", always_ok, library_list),
+        cmd!(
+            query "slide.library",
+            "Layout Library",
+            [],
+            None,
+            "{slots?: bool} → {layouts: [{id, name}]}; with slots, each layout also lists slots: [{placeholder: title|idx, layer, role: display|title|heading|body|caption|number, sample}] (its text placeholders in the order slide.fromLibrary makes them; slide.inspect shows placeholder and placeholderIdx) and pictures: [[x, y, w, h]] (where its pictures stand in)",
+            always_ok,
+            library_list
+        ),
         cmd!(
             "arrange.tidy",
             "Tidy Up",
@@ -93,8 +101,25 @@ fn kit(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 
-fn library_list(_s: &mut Session, _p: &Value) -> Result<Value> {
-    Ok(json!({"layouts": crate::library::layouts().iter().map(|l| json!({"id": l.id, "name": l.name})).collect::<Vec<_>>()}))
+fn library_list(s: &mut Session, p: &Value) -> Result<Value> {
+    let with_slots = super::bool_or(p, "slots", false);
+    // Slots are built against the open deck (its slide size and kit), else a new one.
+    let doc = match s.active() {
+        Some(d) if with_slots => (*d.doc).clone(),
+        _ => deckcraft_model::defaults::new_presentation(None),
+    };
+    let layouts = crate::library::layouts()
+        .iter()
+        .map(|l| {
+            let mut v = json!({"id": l.id, "name": l.name});
+            if with_slots && let Some((slots, pictures)) = crate::library::slots(&doc, l) {
+                v["slots"] = json!(slots);
+                v["pictures"] = json!(pictures.iter().map(|x| [x.x, x.y, x.w, x.h]).collect::<Vec<_>>());
+            }
+            v
+        })
+        .collect::<Vec<_>>();
+    Ok(json!({"layouts": layouts}))
 }
 
 fn from_library(s: &mut Session, p: &Value) -> Result<Value> {
@@ -112,6 +137,9 @@ fn from_library(s: &mut Session, p: &Value) -> Result<Value> {
         let index = at.unwrap_or(if n == 0 { 0 } else { sel.slide.saturating_add(1) }).min(n);
         doc.slides.insert(index, Arc::new(slide));
         sel.slide = index;
+        // The slide selection follows, as slide.new's does (a following transition.set with no
+        // index used to change the slide selected before; found in Phase 6).
+        sel.slides = vec![id];
         sel.shapes.clear();
         sel.text = None;
         sel.target = crate::Target::Slides;

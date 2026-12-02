@@ -27,7 +27,7 @@ its own.
   "api": 1,
   "permissions": {
     "access": "write",
-    "commands": ["slide.go", "insert.textBox", "text.exit", "format.*", "shape.rename"],
+    "commands": ["slide.go", "insert.textBox", "text.exit", "format.*", "shape.rename", "shape.fill"],
     "files": false
   },
   "commands": [
@@ -142,7 +142,7 @@ plugins follow:
 1. read the input;
 2. walk the slides with `slide.go` until it is refused;
 3. on each, run a few commands (`insert.textBox`, `text.exit`, `format.size`, `format.bold`,
-   `format.color`, `shape.rename`);
+   `format.color`, `shape.rename`, `shape.fill`);
 4. log each step;
 5. set the output (`{"stamped": n}`) and a message.
 

@@ -19,3 +19,4 @@ deckcraft-model = { workspace = true }
 deckcraft-import = { workspace = true, features = ["fixtures"] }
 deckcraft-format = { workspace = true }
 deckcraft-anim = { workspace = true }
+image = { workspace = true }

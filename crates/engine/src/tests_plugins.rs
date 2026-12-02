@@ -259,3 +259,35 @@ fn every_plugin_command_is_reachable_and_documented() {
         assert!(!c.params.is_empty(), "{id}");
     }
 }
+
+/// The budgets: an empty plugin run (compile, start, one call into it, the undo step) under 5 ms,
+/// and a command called from a plugin costing under 20 µs more than the same command called
+/// directly. `cargo test --release -p deckcraft-engine --lib plugin_timing -- --ignored --nocapture`.
+#[test]
+#[ignore = "timing; run with --release"]
+fn plugin_timing() {
+    let mut s = deck(3);
+    install(&mut s, "empty", "read", json!({}), &wat(&[], "(i32.const 0)"));
+    let n = 10_000;
+    let looped = format!(
+        "(local $i i32) (loop $l (drop (call $call (i32.const 1000) (i32.const 8) (i32.const 2000) (i32.const 2))) (local.set $i (i32.add (local.get $i) (i32.const 1))) (br_if $l (i32.lt_u (local.get $i) (i32.const {n})))) (i32.const 0)"
+    );
+    install(&mut s, "calls", "read", json!({}), &wat(&[(1000, "labs.get"), (2000, "{}")], &looped));
+    let median = |mut v: Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    let empty = median((0..21).map(|_| timed(|| drop(s.execute("plugin.run", &json!({"id": "empty"})).unwrap()))).collect());
+    let through = median((0..5).map(|_| timed(|| drop(s.execute("plugin.run", &json!({"id": "calls"})).unwrap()))).collect());
+    let direct = median((0..5).map(|_| timed(|| (0..n).for_each(|_| drop(s.execute("labs.get", &json!({})).unwrap())))).collect());
+    let per_call_us = (through - empty - direct) / f64::from(n) * 1000.0;
+    println!("plugin: empty run {empty:.3} ms; {n} calls through a plugin {through:.1} ms vs direct {direct:.1} ms: {per_call_us:.2} µs more a call");
+    assert!(empty < 5.0, "an empty run: {empty} ms");
+    assert!(per_call_us < 20.0, "a call from a plugin: {per_call_us} µs more");
+}
+
+fn timed(f: impl FnOnce()) -> f64 {
+    let t = std::time::Instant::now();
+    f();
+    t.elapsed().as_secs_f64() * 1000.0
+}

@@ -1252,3 +1252,83 @@ pub fn to_layout(shapes: &[Shape], id: &mut dyn FnMut() -> Option<ShapeId>) -> O
     rec(shapes, 0, &mut out, &mut idx, &mut titled, id)?;
     Some(out)
 }
+
+/// One text placeholder a library layout gives its slides, for an agent filling them (Phase 7):
+/// which placeholder it is, the layer it came from, the type role it was set in, and the sample
+/// text the library puts there.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct Slot {
+    /// `title`, or the body placeholder's index (11, 12, …), as `slide.inspect` reports it
+    /// (`placeholder`, `placeholderIdx`).
+    pub placeholder: String,
+    /// The library layer's name (`Title`, `Kicker`, `Heading`, `Body`, `Value`, `Label`, `Quote`,
+    /// `Attribution`, `Name`, `Role`, `Badge`, `Text`, …); empty when it has none.
+    pub layer: String,
+    /// The type role, from the size variable it is set in: `display`, `title`, `heading`, `body`,
+    /// `caption` or `number`.
+    pub role: String,
+    /// The sample text (lines joined with `\n`: a list has one line per item).
+    pub sample: String,
+}
+
+/// The text placeholders of library layout `def`, in the order a slide made from it holds them,
+/// and the boxes its pictures stand in (the layout draws a gradient there; slide points). Built
+/// in a copy of `doc`, so the deck isn't touched; numbered as [`to_layout`] numbers them.
+pub fn slots(doc: &Presentation, def: &LayoutDef) -> Option<(Vec<Slot>, Vec<Xfrm>)> {
+    let mut scratch = doc.clone();
+    let shapes = build(&mut scratch, def)?;
+    let ds = scratch.design.clone();
+    let role = |s: &Shape| -> &'static str {
+        let var = s
+            .bindings
+            .iter()
+            .find(|b| b.field == BindField::FontSize)
+            .and_then(|b| ds.as_deref().and_then(|d| d.variable(b.variable)))
+            .map(|v| v.name.as_str())
+            .unwrap_or_default();
+        match var {
+            "type/display" => "display",
+            "type/title" => "title",
+            "type/heading" => "heading",
+            "type/caption" => "caption",
+            "type/big-number" => "number",
+            _ => "body",
+        }
+    };
+    let (mut out, mut pictures) = (vec![], vec![]);
+    let (mut idx, mut titled) = (10u32, false);
+    fn rec(list: &[Shape], depth: usize, f: &mut dyn FnMut(&Shape)) {
+        if depth > 32 {
+            return;
+        }
+        for s in list {
+            match &s.kind {
+                ShapeKind::Group { children, .. } if s.boolean.is_none() => {
+                    f(s);
+                    rec(children, depth + 1, f);
+                }
+                _ => f(s),
+            }
+        }
+    }
+    rec(&shapes, 0, &mut |s| {
+        if s.name == "Image" && matches!(s.kind, ShapeKind::Group { .. }) {
+            pictures.extend(s.xfrm);
+            return;
+        }
+        let has_text = s.text.as_ref().is_some_and(|t| !t.text().trim().is_empty()) && matches!(s.kind, ShapeKind::Shape);
+        if !has_text {
+            return;
+        }
+        let placeholder = if !titled && s.name == "Title" {
+            titled = true;
+            "title".to_string()
+        } else {
+            idx = idx.saturating_add(1);
+            idx.to_string()
+        };
+        let sample = s.text.as_ref().map(TextBody::text).unwrap_or_default();
+        out.push(Slot { placeholder, layer: s.name.clone(), role: role(s).into(), sample });
+    });
+    Some((out, pictures))
+}

@@ -8,7 +8,7 @@
   "api": 1,
   "permissions": {
     "access": "write",
-    "commands": ["slide.go", "insert.textBox", "text.exit", "format.size", "format.bold", "format.color", "shape.rename"]
+    "commands": ["slide.go", "insert.textBox", "text.exit", "format.size", "format.bold", "format.color", "shape.rename", "shape.fill"]
   },
   "commands": [
     {
