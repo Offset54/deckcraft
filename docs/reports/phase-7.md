@@ -238,6 +238,12 @@ of percent between runs.
 
 ## 5. Decisions for the owner
 
+> **Items 1–5 answered 2026-12-03** ([decision 009](../decisions/009-phase-7-open-questions.md)):
+> each keeps what shipped. Only the person sets up the image generator; plugin file access stays
+> one switch per plugin; the Plugins menu's parameter form is Phase 8 polish; `make_deck` keeps
+> picking layouts by rule; PowerPoint's own comment shape anchors are not written. Item 6 is
+> still open.
+
 1. **Who may set up the image generator.** Today only the person: Preferences, or the
    `--image-generator` flag. No command sets it, and the control channel and MCP can't either.
    This keeps an agent from running a program of its choosing. Say if a command should set it

@@ -1,6 +1,6 @@
 # SlideCraft: handoff
 
-Status on 2026-12-02: Phase 7 done on `claude/phase-7-extensibility` (from `claude/phase-6-import-export` at `5b93e81`): pinned comments, sandboxed WebAssembly plugins, the opt-in image-generation hook and the "make me a deck" flow through MCP. `cargo xtask ci` is green ([`reports/phase-7.md`](reports/phase-7.md)). Waiting for the owner's go-ahead before Phase 8. Still open for the owner: the Phase 7 questions (§5), the `.slidecraft` name clash and the other Phase 6 questions; upstream merge deferred until 2026-12-14. Start here if you know nothing about this project.
+Status on 2026-12-03: Phase 7 done on `claude/phase-7-extensibility` (from `claude/phase-6-import-export` at `5b93e81`): pinned comments, sandboxed WebAssembly plugins, the opt-in image-generation hook and the "make me a deck" flow through MCP. `cargo xtask ci` is green ([`reports/phase-7.md`](reports/phase-7.md)). Waiting for the owner's go-ahead before Phase 8. The Phase 7 questions are answered by decision 009 (2026-12-03: as shipped). Still open for the owner: the `.slidecraft` name clash and the other Phase 6 questions; upstream merge deferred until 2026-12-14. Start here if you know nothing about this project.
 
 ## Goal
 
@@ -56,6 +56,10 @@ Made:
   Smart Animate stays its own transition, the Labs flag stays an app preference, votes stay undo
   steps, Dark palettes stay derived by rule, and **library layouts are now master layouts with
   placeholders** (applied on `claude/phase-5-presenting`, merged into `claude/phase-6-import-export`; reflow given up).
+- **Phase 7 open questions** ([`decisions/009-phase-7-open-questions.md`](decisions/009-phase-7-open-questions.md)):
+  everything stays as shipped. Only the person sets up the image generator, plugin file access is
+  one switch per plugin, the Plugins menu's parameter form is Phase 8 polish, `make_deck` picks
+  layouts by rule, and PowerPoint's own comment shape anchors are not written.
 - **Real-world test decks** live in the separate public repo
   [Offset54/slidecraft-pptx-corpus](https://github.com/Offset54/slidecraft-pptx-corpus), not here
   ([`pptx-corpus/`](pptx-corpus/manifest.md)).
@@ -124,8 +128,8 @@ Open (for the owner; context in [`recon.md`](recon.md) §11 and
      `wasm32-unknown-unknown` ([`recon.md`](recon.md) §12).
    - Run `CARGO_INCREMENTAL=0 cargo xtask ci`. With incremental builds, `target/` reaches 28 GB.
 3. Phase 7 is done (it includes Phase 6 and decision 008); Phase 8 starts from this branch once the owner says go. The decisions in
-   [`reports/phase-7.md`](reports/phase-7.md) §5 and in
-   [`reports/phase-6.md`](reports/phase-6.md) §5 are still open, first the `.slidecraft` name
+   [`reports/phase-6.md`](reports/phase-6.md) §5 are still open (Phase 7's are answered by
+   decision 009), first the `.slidecraft` name
    clash (and those still open in [`reports/phase-3.md`](reports/phase-3.md) §5; Phases 4 and 5
    are answered by decision 008). Check the dates in decision 004 (2026-12-14). The installer patch (decision 007) still needs real
    installs and a choice of update channel (updater off, or `Offset54/deckcraft` releases).
