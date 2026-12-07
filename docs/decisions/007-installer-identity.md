@@ -2,7 +2,10 @@
 
 > **Decided:** 2026-11-24 by the owner (asked in the owner-decisions session) · **Status:**
 > change prepared as a patch, **not applied**. It waits for the owner to install it on macOS,
-> Windows and Linux. · **Closes:** decision 001, "Pending: installers"
+> Windows and Linux. · **Closes:** decision 001, "Pending: installers" · **2026-12-07:** the updater is off
+> ([018](018-updater-off.md)); the patch is applied as Phase 8's first packaging arc after the
+> checklist ([019](019-installer-patch-timing.md)), registering the archive's own mimetype
+> ([015](015-mimetype-vendor-tree.md))
 
 ## Decision
 
@@ -101,6 +104,9 @@ installer build.
 3. **Linux:** `packaging/linux/package.sh` (deb, rpm, AppImage), then the Flatpak bundle. Check the
    menu entry, the window icon and grouping (the app id has to match `StartupWMClass`), double-clicking
    `.slidecraft`, and `appstreamcli validate` on the metainfo.
-4. Decide the update channel (above) and make the macOS bundle and DMG rename.
+4. ~~Decide the update channel~~ (decided 2026-12-07: off, [decision 018](018-updater-off.md)).
+   Make the macOS bundle and DMG rename, and register
+   `application/vnd.offset54.slidecraft-archive+zip` for `.slidecraft` instead of
+   `application/x-slidecraft` ([decision 015](015-mimetype-vendor-tree.md)).
 5. Then apply the patch on the work branch, run `CARGO_INCREMENTAL=0 cargo xtask ci`, and record the
    results here.

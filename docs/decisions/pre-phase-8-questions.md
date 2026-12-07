@@ -1,8 +1,8 @@
 # Open questions before Phase 8
 
 > **Prepared:** 2026-12-07 on `claude/pre-phase-8-decisions` (from `claude/phase-7-extensibility`
-> at `4b32203`) · **Status:** waiting for the owner's answers · Answers become decisions 010 and
-> on (009 already closed Phase 7's items 1–5)
+> at `4b32203`) · **Status:** **all answered 2026-12-07** ("go with all as recommended"):
+> decisions [010](010-native-extension-stays-slidecraft.md)–[022](022-view-mode-confirmed.md), mapped below. 009 had already closed items 1–5
 
 Phase 8 is polish and release: accessibility, native builds and installers, and docs (the brief,
 §4). This page lists every question still open, sorts each one, and gives a recommendation.
@@ -11,7 +11,28 @@ Phase 8 is polish and release: accessibility, native builds and installers, and 
 - **B:** settled by evidence. The evidence is given, with a firm recommendation.
 - **C:** truly the owner's call.
 
-## Answer these
+## Answers (2026-12-07)
+
+Every item took the recommendation in bold below.
+
+| Item | Decision | Applied |
+|---|---|---|
+| 6 | [010](010-native-extension-stays-slidecraft.md): keep `.slidecraft` | nothing to change |
+| 7 | [011](011-deckcraft-extension-stays-deckcraft-package.md): `.deckcraft` stays DeckCraft's | decision 001 corrected |
+| 8 | [012](012-old-packages-upgraded-on-save.md): upgrade on Save, tell the user once | the notice is Phase 8 polish |
+| 9 | [013](013-fogra39-output-intent.md): FOGRA39 | `NOTICE` line added |
+| 10 | [014](014-pdfa-cff-text-layer.md): keep the PDF/A guard | nothing to change |
+| 11 | [015](015-mimetype-vendor-tree.md): keep `vnd.offset54`, desktops use it | with the installer patch |
+| 12 | [016](016-shared-crates.md): craft-libs | nothing to change |
+| 13 | [017](017-branches-and-merging.md): one PR after the upstream merge | after 2026-12-14 |
+| 14 | [018](018-updater-off.md): updater off | **applied**, with a test |
+| 14b | [019](019-installer-patch-timing.md): test, then apply in Phase 8 | patch still held |
+| 15 | [020](020-craft-libs-fork-on-2026-12-14.md): fork on 12-14 unless #4410 merged | by the scheduled check |
+| 17 | [021](021-owner-run-checks.md): the owner runs them | not run yet |
+| 19 | [022](022-view-mode-confirmed.md): view mode stays window state | decision 003 confirmed |
+| 18 | no decision: Phase 8's docs arc | — |
+
+## The questions as asked
 
 Reply with one line per item, for example `6: a`. **"all as recommended"** answers every item
 with the option in bold. Items marked ⛔ block Phase 8.

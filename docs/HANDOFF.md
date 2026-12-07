@@ -1,6 +1,6 @@
 # SlideCraft: handoff
 
-Status on 2026-12-07: Phase 7 done on `claude/phase-7-extensibility`; every question still open before Phase 8 is sorted, with recommendations, in [`decisions/pre-phase-8-questions.md`](decisions/pre-phase-8-questions.md) (branch `claude/pre-phase-8-decisions`, waiting for the owner's answers, which become decisions 010 and on). Corpus item 7 is fixed there: 14 of 14 decks pass. Five questions block Phase 8: the `.slidecraft` extension, `.deckcraft`, the mimetype, branches and merging, and the update channel and installer identity. The updater currently offers upstream DeckCraft releases (see item 14 there). Upstream merge: 2026-12-14 (decision 004). Start here if you know nothing about this project.
+Status on 2026-12-07: Phase 7 done on `claude/phase-7-extensibility`. **Every open question is answered** (decisions 010–022, 2026-12-07: "go with all as recommended"; [`decisions/pre-phase-8-questions.md`](decisions/pre-phase-8-questions.md)), on `claude/pre-phase-8-decisions`, which also fixes corpus item 7 (14 of 14 decks pass) and turns the in-app updater off (018). Next: the 2026-12-14 craft-libs check forks unless PR #4410 has merged (020); then one PR of the stack into `main` (017); then Phase 8, once the owner says go. Start here if you know nothing about this project.
 
 ## Goal
 
@@ -60,24 +60,37 @@ Made:
   everything stays as shipped. Only the person sets up the image generator, plugin file access is
   one switch per plugin, the Plugins menu's parameter form is Phase 8 polish, `make_deck` picks
   layouts by rule, and PowerPoint's own comment shape anchors are not written.
+- **Before Phase 8** (decisions 010–022, 2026-12-07, all as recommended in
+  [`decisions/pre-phase-8-questions.md`](decisions/pre-phase-8-questions.md)):
+  - `.slidecraft` stays the archive's extension, and `.deckcraft` stays DeckCraft's package (010, 011).
+  - Old packages are upgraded on Save; a one-time notice is Phase 8 polish (012).
+  - FOGRA39 is the PDF/X-4 intent, with a `NOTICE` line (013), and the PDF/A CFF guard stays (014).
+  - The `vnd.offset54` mimetype stays, and the installers will register it (015).
+  - Shared crates come from craft-libs (016).
+  - One PR of the stack into `main` after the upstream merge (017).
+  - **The in-app updater is off**: it offered upstream DeckCraft releases (018).
+  - The installer patch is tested by the owner, then applied as Phase 8's first packaging arc (019).
+  - Fork craft-libs on 2026-12-14 unless #4410 has merged (020).
+  - The owner runs the PowerPoint, `fetch.ps1` and 60 fps checks (021).
+  - View mode stays window state (022).
 - **Real-world test decks** live in the separate public repo
   [Offset54/slidecraft-pptx-corpus](https://github.com/Offset54/slidecraft-pptx-corpus), not here
   ([`pptx-corpus/`](pptx-corpus/manifest.md)).
 
-Open (for the owner; context in [`recon.md`](recon.md) §11 and
+Earlier questions (all decided now; context in [`recon.md`](recon.md) §11 and
 [`reports/phase-1.md`](reports/phase-1.md) §5):
 1. **Shared crates.** Use `craft-text`, `craft-fig`, `craft-idml` and `craft-pdf` from
    `craft-libs`, or copy the code from DesignCraft and FigCraft. Recommended: use the shared
-   crates. *Phase 2 went ahead on 2026-11-23 with the recommendation (`craft-text`); the owner did
-   not answer this question explicitly.*
+   crates. *Decided 2026-12-07: use the shared crates (decision 016).*
 2. **Document tree.** *Decided 2026-11-23: keep the nested tree
    ([`decisions/002-document-tree.md`](decisions/002-document-tree.md)).*
 3. **Collaboration.** *Decided 2026-11-24: pinned comments only (decision 005).*
-4. **Branches and merging.** Where each phase's branch merges, and whether this fork's workflow
-   may change.
+4. **Branches and merging.** *Decided 2026-12-07: one PR of the stack into `main` after the
+   upstream merge (decision 017).*
 5. **Image-generation bridge.** *Decided 2026-11-24: keep it as a generic local hook (decision 006).*
 6. **Installer identity step.** *Decided 2026-11-24: prepared and held (decision 007).* Still
-   waiting on the owner: install the patch on real machines and work through the checklist in 007.
+   waiting on the owner: install the patch on real machines and work through the checklist in 007; it is then Phase 8's
+   first packaging arc (decision 019). The updater is off (decision 018).
    Building or publishing anything for release needs its own yes.
 
 ## Progress
@@ -127,12 +140,11 @@ Open (for the owner; context in [`recon.md`](recon.md) §11 and
    - On Linux, install `libasound2-dev` and `mesa-vulkan-drivers`, and add the Rust target
      `wasm32-unknown-unknown` ([`recon.md`](recon.md) §12).
    - Run `CARGO_INCREMENTAL=0 cargo xtask ci`. With incremental builds, `target/` reaches 28 GB.
-3. Phase 7 is done (it includes Phase 6 and decision 008); Phase 8 starts from this branch once the owner says go. The decisions in
-   [`reports/phase-6.md`](reports/phase-6.md) §5 are still open (Phase 7's are answered by
-   decision 009), first the `.slidecraft` name
-   clash (and those still open in [`reports/phase-3.md`](reports/phase-3.md) §5; Phases 4 and 5
-   are answered by decision 008). Check the dates in decision 004 (2026-12-14). The installer patch (decision 007) still needs real
-   installs and a choice of update channel (updater off, or `Offset54/deckcraft` releases).
+3. Phase 7 is done (it includes Phase 6 and decision 008). Every open question is decided
+   (decisions 010–022). The order from here: the 2026-12-14 craft-libs check and upstream merge
+   (decisions 004 and 020), one PR of the stack into `main` (017), then Phase 8 from `main` once the
+   owner says go. Phase 8's first packaging arc is the installer patch, after the owner's checklist
+   (019); its polish list includes the Plugins parameter form (009) and the Save-upgrade notice (012).
 4. Phase 4's design system: `crates/model/src/{variables,design_styles,component,design_kit}.rs`,
    the engine's design pass `crates/engine/src/design_system.rs`, the library
    `crates/engine/src/library.rs`, commands in `crates/engine/src/cmd/{variables,design_styles,components,library}.rs`.

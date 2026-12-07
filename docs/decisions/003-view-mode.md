@@ -1,8 +1,7 @@
 # 003: Grid view and single-slide view are window state
 
 > **Decided:** 2026-11-23 by the agent on the recommendation below, under the owner's Phase 3
-> go-ahead · **Status:** recommendation in force; **the owner may overturn it** (see "For the
-> owner") · Raised in [`reports/phase-1.md`](../reports/phase-1.md) §4
+> go-ahead · **Status:** **confirmed by the owner on 2026-12-07** ([decision 022](022-view-mode-confirmed.md)) · Raised in [`reports/phase-1.md`](../reports/phase-1.md) §4
 
 ## Decision
 

@@ -222,6 +222,20 @@ real-world `.fig` and IDML files (none may be committed; see §4).
 
 ## 5. Decisions for the owner
 
+> **All answered 2026-12-07** (the owner: "go with all as recommended"; [pre-Phase 8
+> questions](../decisions/pre-phase-8-questions.md)):
+> 1. `.slidecraft` stays ([010](../decisions/010-native-extension-stays-slidecraft.md)). DeckCraft never registers it with the
+>    OS, and both apps decide by content.
+> 2. `.deckcraft` stays DeckCraft's package ([011](../decisions/011-deckcraft-extension-stays-deckcraft-package.md)).
+> 3. Old packages are upgraded on Save, and in Phase 8 the user is told once ([012](../decisions/012-old-packages-upgraded-on-save.md)).
+> 4. FOGRA39 is confirmed, with a Fogra line in `NOTICE` ([013](../decisions/013-fogra39-output-intent.md)).
+> 5. The PDF/A guard stays ([014](../decisions/014-pdfa-cff-text-layer.md)).
+> 6. `vnd.offset54` stays, and the installers will register it ([015](../decisions/015-mimetype-vendor-tree.md)).
+> 7. Shared crates ([016](../decisions/016-shared-crates.md)), branches ([017](../decisions/017-branches-and-merging.md)),
+>    the updater, now off ([018](../decisions/018-updater-off.md)), the installer patch ([019](../decisions/019-installer-patch-timing.md))
+>    and craft-libs ([020](../decisions/020-craft-libs-fork-on-2026-12-14.md)) are decided. ROADMAP and the parity docs go in Phase 8's docs arc.
+> 8. Corpus item 7 is fixed on `claude/pre-phase-8-decisions`: 14 of 14 decks pass.
+
 1. **The `.slidecraft` name clash (open; not decided here).** Upstream DeckCraft was called
    SlideCraft until 2026-10-06. It and `craft-deckcraft-format` still open `.slidecraft` files as
    their own old package. What exists now:

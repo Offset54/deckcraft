@@ -241,8 +241,12 @@ of percent between runs.
 > **Items 1–5 answered 2026-12-03** ([decision 009](../decisions/009-phase-7-open-questions.md)):
 > each keeps what shipped. Only the person sets up the image generator; plugin file access stays
 > one switch per plugin; the Plugins menu's parameter form is Phase 8 polish; `make_deck` keeps
-> picking layouts by rule; PowerPoint's own comment shape anchors are not written. Item 6 is
-> still open.
+> picking layouts by rule; PowerPoint's own comment shape anchors are not written.
+>
+> **Items 6 and 7 answered 2026-12-07** ([pre-Phase 8 questions](../decisions/pre-phase-8-questions.md),
+> decisions 010–022). Every question left over from Phase 6 and before is decided. The updater is off
+> (018). The craft-libs fork happens on 12-14 unless #4410 has merged (020). ROADMAP and the parity docs are
+> Phase 8 docs work. Corpus item 7 is fixed: 14 of 14 decks pass.
 
 1. **Who may set up the image generator.** Today only the person: Preferences, or the
    `--image-generator` flag. No command sets it, and the control channel and MCP can't either.

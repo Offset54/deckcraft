@@ -2,7 +2,9 @@
 
 > **Decided:** 2026-11-23 by the owner · **Status:** deferred · **Deadline:** 2026-12-14 (three
 > weeks). If `storytold/craft-libs` hasn't added the extension slots by then, SlideCraft forks
-> craft-libs ([fallback plan](../upstream/craft-libs-fork-plan.md)).
+> craft-libs ([fallback plan](../upstream/craft-libs-fork-plan.md)). · **2026-12-07:** if PR #4410
+> hasn't merged by then, fork ([decision 020](020-craft-libs-fork-on-2026-12-14.md), with the
+> changes the 12-14 check has to take into account).
 
 ## What happened
 
