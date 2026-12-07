@@ -1,6 +1,6 @@
 # SlideCraft: handoff
 
-Status on 2026-12-03: Phase 7 done on `claude/phase-7-extensibility` (from `claude/phase-6-import-export` at `5b93e81`): pinned comments, sandboxed WebAssembly plugins, the opt-in image-generation hook and the "make me a deck" flow through MCP. `cargo xtask ci` is green ([`reports/phase-7.md`](reports/phase-7.md)). Waiting for the owner's go-ahead before Phase 8. The Phase 7 questions are answered by decision 009 (2026-12-03: as shipped). Still open for the owner: the `.slidecraft` name clash and the other Phase 6 questions; upstream merge deferred until 2026-12-14. Start here if you know nothing about this project.
+Status on 2026-12-07: Phase 7 done on `claude/phase-7-extensibility`; every question still open before Phase 8 is sorted, with recommendations, in [`decisions/pre-phase-8-questions.md`](decisions/pre-phase-8-questions.md) (branch `claude/pre-phase-8-decisions`, waiting for the owner's answers, which become decisions 010 and on). Corpus item 7 is fixed there: 14 of 14 decks pass. Five questions block Phase 8: the `.slidecraft` extension, `.deckcraft`, the mimetype, branches and merging, and the update channel and installer identity. The updater currently offers upstream DeckCraft releases (see item 14 there). Upstream merge: 2026-12-14 (decision 004). Start here if you know nothing about this project.
 
 ## Goal
 
@@ -101,7 +101,7 @@ Open (for the owner; context in [`recon.md`](recon.md) §11 and
   matches [`pptx-corpus/manifest.json`](pptx-corpus/manifest.json).
 - [`pptx-corpus/fetch.ps1`](pptx-corpus/fetch.ps1) downloads them, with Zenodo as a fallback.
 - Results ([`pptx-corpus/baseline.md`](pptx-corpus/baseline.md)): no crash and no hang. 13 of 14
-  decks pass (run again on the Phase 5 branch at `dbc68f9` on 2026-11-30, and on the Phase 6 branch with decision 008 on 2026-12-01: same result). Deck 11 loses each narration's play length on save and reopen: the next corpus fix.
+  decks pass (run again on the Phase 5 branch at `dbc68f9` on 2026-11-30, and on the Phase 6 branch with decision 008 on 2026-12-01: same result). Deck 11 lost each narration's play length on save and reopen; fixed on `claude/pre-phase-8-decisions` (2026-12-07): **14 of 14** pass.
 - Open items, and details, are in [`pptx-corpus/HANDOFF.md`](pptx-corpus/HANDOFF.md).
 
 ## Where things are
