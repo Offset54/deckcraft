@@ -8,6 +8,15 @@ use crate::SlideApp;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// Whether SlideCraft looks for updates at all (decision 018). Off: `UPDATE_APP` still names
+/// DeckCraft's release feed (`storytold/deckcraft`), and installing one of those releases would
+/// replace SlideCraft with upstream DeckCraft. Turn it on only once `UPDATE_APP` points at
+/// SlideCraft's own published releases.
+pub(crate) const SELF_UPDATE: bool = false;
+
+/// What Help > Check for Updates says while [`SELF_UPDATE`] is off.
+pub(crate) const NO_SELF_UPDATE: &str = "SlideCraft doesn't update itself yet: new versions are published at github.com/Offset54/deckcraft";
+
 pub(crate) struct Runtime {
     updater: Updater,
     /// The desktop host turns the check at start on; tests and the web build leave it off.
@@ -43,14 +52,19 @@ pub(crate) fn custom_build_updater(updater: Updater, custom_build: Option<&str>)
 }
 
 pub(crate) fn enable(app: &mut SlideApp) {
-    app.updates_rt.enabled = option_env!("CRAFT_CUSTOM_BUILD").is_none();
+    app.updates_rt.enabled = SELF_UPDATE && option_env!("CRAFT_CUSTOM_BUILD").is_none();
 }
 
-/// Help > Check for Updates…: runs a check and reports the outcome either way.
-pub(crate) fn request_check(app: &mut SlideApp) {
+/// Help > Check for Updates…: runs a check and reports the outcome either way. While
+/// [`SELF_UPDATE`] is off it checks nothing and says where new versions are.
+pub(crate) fn request_check(app: &mut SlideApp) -> Result<(), String> {
+    if !SELF_UPDATE {
+        return Err(NO_SELF_UPDATE.into());
+    }
     if !matches!(app.updates_rt.updater.status(), Status::Checking) {
         app.updates_rt.check_requested = true;
     }
+    Ok(())
 }
 
 /// Starts the helper of an update that is ready, so that it installs once the process has exited.
@@ -113,6 +127,17 @@ mod tests {
         assert!(!path.exists(), "an official build writes no version choice");
         let _ = custom_build_updater(Updater::new(&crate::UPDATE_APP, VERSION), Some("0.18.1-custom"));
         assert_eq!(Pins::load(&path).choice(id), Choice::Managed(VersionTrack::Pinned("0.18.1-custom".into())));
+    }
+
+    /// Decision 018: the feed `UPDATE_APP` names is upstream DeckCraft's, so neither the check at
+    /// start nor Help > Check for Updates may ask it.
+    #[test]
+    fn slidecraft_never_asks_deckcraft_releases_for_updates() {
+        let mut app = SlideApp::new(deckcraft_engine::Session::new(), crate::Services::default());
+        enable(&mut app);
+        assert!(!app.updates_rt.enabled, "the check at start stays off");
+        assert_eq!(request_check(&mut app), Err(NO_SELF_UPDATE.to_string()));
+        assert!(!app.updates_rt.check_requested, "Help > Check for Updates checks nothing");
     }
 
     #[test]
