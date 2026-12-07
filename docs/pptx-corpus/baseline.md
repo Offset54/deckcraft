@@ -7,6 +7,17 @@ branch `claude/pptx-corpus-losses`, with the test made stricter
 ([Results after the fixes](#results-after-the-fixes-2026-11-23)). The original
 baseline follows that section unchanged, except where a later finding is marked.
 
+## Deck 11 fixed: 14 of 14 (2026-12-07)
+
+On `claude/pre-phase-8-decisions`, on Linux x86-64 with `CRAFT_FONTS_DIR` set and all 14 decks at
+`b94da4b` (every SHA-256 checked): **14 of 14 decks pass, 0 losses** (36.8 s). Deck 11 had 9
+losses; it now has 0 (3.3 s). The cause was the writer, not the reader: every media command
+(`p:cmd`, `playFrom(0.0)`) got a 1 ms behaviour duration, and the reader takes a Play effect's
+length from the longest `p:cTn dur` above 1 ms. The writer now writes the effect's length there
+(`crates/pptx/src/write/timing.rs`). Regression test, on a deck built in code:
+`a_play_effect_keeps_its_clip_length_through_a_round_trip` (`crates/pptx/tests/it/media_timing.rs`).
+Not checked: that PowerPoint plays the written file for the clip's whole length.
+
 ## Decks 11–14, added 2026-11-24
 
 The owner approved four decks to fill the manifest's coverage gaps. They went into the corpus repo

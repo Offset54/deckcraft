@@ -1,8 +1,12 @@
 # `.pptx` round-trip corpus: handoff
 
-Status on 2026-11-24. For whoever picks this job up next.
+Status on 2026-12-07. For whoever picks this job up next.
 
-**Latest (2026-11-24):** with the owner's yes, decks 11–14 were added to the corpus repo at
+**Latest (2026-12-07):** deck 11's narration lengths survive save and reopen; **14 of 14 decks
+pass** (item 7, on `claude/pre-phase-8-decisions`). Left: confirming the fixes in PowerPoint and
+running `fetch.ps1` on Windows (items 2 and 4).
+
+**2026-11-24:** with the owner's yes, decks 11–14 were added to the corpus repo at
 `b94da4b` to fill the coverage gaps. 13 of 14 decks pass. Deck 11 (embedded audio) loses each
 narration's play length on save and reopen ([`baseline.md`](baseline.md#decks-1114-added-2026-11-24)).
 That is now the next fix (item 7).
@@ -93,7 +97,11 @@ decides.
    Then update `corpus_repo.commit` and `raw_base` in `manifest.json`.
 6. **The parent session is still marked blocked** waiting on the corpus repo. That is resolved; the
    owner can close it.
-7. **Deck 11 loses media timing on save.** Every slide's media-play effect comes back with
+7. **Done 2026-12-07 on `claude/pre-phase-8-decisions`: deck 11's media timing.** 14 of 14 decks
+   now pass ([`baseline.md`](baseline.md#deck-11-fixed-14-of-14-2026-12-07)). The writer gave each
+   media command a 1 ms behaviour duration; it now writes the clip length. Still to confirm in
+   PowerPoint (with items 2 and 4). The original note:
+   **Deck 11 loses media timing on save.** Every slide's media-play effect comes back with
    `span_ms: 0` instead of the clip length. Find out whether the writer drops the media node's
    duration or the reader doesn't recover it from what was written, fix it, and add a regression test
    built from a deck we generate (never deck 11 itself: `AGENTS.md` §1.1).

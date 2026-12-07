@@ -450,7 +450,9 @@ fn behaviors(w: &mut W, x: &mut Exp, ids: &mut Ids, e: &Eff) {
                 _ => "playFrom(0.0)",
             };
             w.open("p:cmd", A::new().a("type", "call").a("cmd", cmd));
-            cbhvr(w, ids, e, 1, None, &[], None);
+            // The behaviour's duration is the clip's play length, as the reader takes it (corpus item 7);
+            // a command with no length (0, Pause, Stop) still writes 1 ms.
+            cbhvr(w, ids, e, dur, None, &[], None);
             w.close("p:cmd");
         }
     }

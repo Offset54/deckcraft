@@ -74,3 +74,36 @@ fn muted_audio_has_no_volume_and_other_clips_keep_theirs() {
     assert_eq!(c[0].volume, 1.0);
     assert_eq!((c[1].volume, c[1].loop_play, c[1].full_screen), (0.0, false, false));
 }
+
+/// Corpus item 7: a narration's Play effect kept its clip length on first open but came back with no length
+/// after SlideCraft wrote the deck, because the writer gave the media command's behaviour a 1 ms duration.
+#[test]
+fn a_play_effect_keeps_its_clip_length_through_a_round_trip() {
+    use deckcraft_model::{AnimClass, AnimStart, Animation};
+    let mut p = defaults::new_presentation(None);
+    let audio = p.add_media("narration.m4a", "audio/mp4", b"audio".to_vec()).expect("media");
+    let id = ShapeId(p.alloc_id().expect("id"));
+    let slide = Arc::make_mut(&mut p.slides[0]);
+    slide.shapes.push(deckcraft_model::Shape {
+        id,
+        name: "Narration".into(),
+        xfrm: Some(Xfrm::new(40.0, 40.0, 48.0, 48.0)),
+        kind: ShapeKind::Media(MediaClip { media: audio, video: false, volume: 1.0, ..Default::default() }),
+        ..Default::default()
+    });
+    let play = |ms| Animation {
+        shape: id,
+        class: AnimClass::Media,
+        effect: "play".into(),
+        start: AnimStart::AfterPrevious,
+        duration_ms: ms,
+        ..Default::default()
+    };
+    slide.animations = vec![play(16_128), Animation { effect: "stop".into(), ..play(0) }];
+    let q = deckcraft_pptx::import(&deckcraft_pptx::export(&p).expect("export")).expect("import");
+    let got: Vec<(String, u32)> = q.slides[0].animations.iter().map(|a| (a.effect.clone(), a.duration_ms)).collect();
+    assert_eq!(got, vec![("play".to_string(), 16_128), ("stop".to_string(), 0)]);
+    // Written twice, the length doesn't drift.
+    let r = deckcraft_pptx::import(&deckcraft_pptx::export(&q).expect("export")).expect("import");
+    assert_eq!(r.slides[0].animations[0].duration_ms, 16_128);
+}
