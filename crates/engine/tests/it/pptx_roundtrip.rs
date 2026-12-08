@@ -207,12 +207,13 @@ fn package_effects(bytes: &[u8]) -> Vec<Vec<(u32, Option<u32>)>> {
             let Some(xml) = read(part).and_then(|b| deckcraft_pptx::parse_xml(&b).ok()) else { return vec![] };
             let Some(tn) = xml.root.child("timing").and_then(|t| t.child("tnLst")) else { return vec![] };
             let mut ctns = vec![];
-            tn.find_all("cTn", &mut ctns);
+            find_all(tn, "cTn", &mut ctns);
+            let num = |e: &deckcraft_pptx::XmlEl, name: &str| e.attr(name).and_then(|v| v.parse::<u32>().ok());
             ctns.into_iter()
-                .filter(|c| c.has_attr("presetClass"))
+                .filter(|c| c.attr("presetClass").is_some())
                 .filter_map(|c| {
-                    let t = c.find("spTgt")?;
-                    Some((t.u32("spid")?, t.path(&["txEl", "pRg"]).and_then(|p| p.u32("st"))))
+                    let t = find(c, "spTgt")?;
+                    Some((num(t, "spid")?, t.path(&["txEl", "pRg"]).and_then(|p| num(p, "st"))))
                 })
                 .collect()
         })
@@ -407,4 +408,19 @@ fn an_external_corpus_survives_a_pptx_round_trip() {
         }
     }
     assert_eq!(lossy, 0, "{lossy} of {} decks lost something; the list is above (run with --nocapture)", files.len());
+}
+
+/// Every element named `local` under `el`, in document order (not `el` itself).
+fn find_all<'a>(el: &'a deckcraft_pptx::XmlEl, local: &str, out: &mut Vec<&'a deckcraft_pptx::XmlEl>) {
+    for child in el.elements() {
+        if child.is(local) {
+            out.push(child);
+        }
+        find_all(child, local, out);
+    }
+}
+
+/// The first element named `local` under `el`, depth first.
+fn find<'a>(el: &'a deckcraft_pptx::XmlEl, local: &str) -> Option<&'a deckcraft_pptx::XmlEl> {
+    el.elements().find_map(|child| if child.is(local) { Some(child) } else { find(child, local) })
 }

@@ -373,7 +373,14 @@ fn story_paragraphs(cx: &Ctx<'_>, deck: &mut Deck, story: &Story, k: f64) -> Vec
                 TextNode::Container(c) => walk(cx, w, &c.children, k, depth + 1),
                 TextNode::Table(_) => w.deck.warn("tables in stories were left out"),
                 TextNode::Item(_) => w.deck.warn("items anchored in text were left out"),
-                TextNode::Other(_) => {}
+                // Markers with no text of their own (craft-idml models these since `63196e6`;
+                // they used to arrive as `Other`). A text variable's value is InDesign's to work
+                // out, so it is left out as before.
+                TextNode::ProcessingInstruction { .. }
+                | TextNode::Anchor(_)
+                | TextNode::PageReference(_)
+                | TextNode::TextVariable(_)
+                | TextNode::Other(_) => {}
             }
         }
     }

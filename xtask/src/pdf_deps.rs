@@ -6,8 +6,10 @@ use std::process::Command;
 
 use serde_json::Value;
 
-const SHARED_REPO: &str = "https://github.com/storytold/craft-libs";
-const SHARED_REV: &str = "63196e66f3033a6623eb629af95a104d26986725";
+// SlideCraft builds every craft-libs crate from its fork until storytold/craft-libs#4410 merges
+// (docs/decisions/023-upstream-merge-moved-up.md); the writer must still come from that one pin.
+const SHARED_REPO: &str = "https://github.com/Offset54/craft-libs";
+const SHARED_REV: &str = "7590a5acc0365bbd71e0495c0ed8d8e150d09491";
 const REGISTRY: &str = "registry+https://github.com/rust-lang/crates.io-index";
 
 pub fn run(root: &Path) -> Result<(), String> {

@@ -32,9 +32,8 @@ fn app(ink: bool) -> Harness<'static, SlideApp> {
         })
         .unwrap();
     }
-    let mut app = SlideApp::new(s, Services::default());
-    app.ui.tab = "Draw".into();
-    let mut h = harness(app);
+    let mut h = harness(s, Services::default());
+    h.state_mut().ui.tab = "Draw".into();
     h.run_steps(3);
     h
 }

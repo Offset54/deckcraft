@@ -9,7 +9,7 @@ use deckcraft_model::{Fill, ShapeId};
 use egui::{Color32, Sense, Stroke, Ui, vec2};
 use serde_json::json;
 
-use super::{SlideApp, run, theme};
+use super::{SlideApp, run};
 
 #[derive(Clone, Default)]
 struct PaneState {
@@ -23,7 +23,7 @@ pub(crate) fn assets(app: &mut SlideApp, ui: &mut Ui) {
     let Some(doc) = app.session.active() else { return };
     let lib: Vec<Component> = doc.doc.design_system().map(|d| d.components.clone()).unwrap_or_default();
     let styles = doc.doc.design_system().map(|d| d.styles.clone()).unwrap_or_default();
-    let scheme = super::scheme(app);
+    let scheme = crate::panels::scheme(app);
     let selection: Vec<ShapeId> = doc.selection.shapes.clone();
     let instance = selection.first().and_then(|i| doc.shape(*i)).and_then(|s| s.instance.as_deref().cloned().map(|n| (s.id, n)));
     let slide = doc.selection.slide;
@@ -36,7 +36,7 @@ pub(crate) fn assets(app: &mut SlideApp, ui: &mut Ui) {
         && let Some(comp) = lib.iter().find(|c| c.id == inst.component)
     {
         ui.add_space(4.0);
-        ui.label(egui::RichText::new(format!("Instance of {}", comp.display_name())).font(theme::bold(13.0)));
+        ui.label(egui::RichText::new(format!("Instance of {}", comp.display_name())).size(13.0).strong());
         // Variant axes of its set.
         if !comp.set.is_empty() {
             for (axis, cur) in &comp.variant {
@@ -49,7 +49,7 @@ pub(crate) fn assets(app: &mut SlideApp, ui: &mut Ui) {
                 values.dedup();
                 ui.horizontal(|ui| {
                     ui.label(axis);
-                    craft_ui::ComboBox::from_id_salt(("asset-variant", axis.as_str())).selected_text(cur).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt(("asset-variant", axis.as_str())).selected_text(cur).show_ui(ui, |ui| {
                         for v in &values {
                             if ui.selectable_label(v == cur, v).clicked() && v != cur {
                                 run(app, "instance.set", json!({"ids": [iid.0], "variant": {axis.clone(): v}}));
@@ -85,7 +85,7 @@ pub(crate) fn assets(app: &mut SlideApp, ui: &mut Ui) {
                     }
                     PropValue::Swap(c) => {
                         let shown = lib.iter().find(|x| x.id == c).map_or_else(|| "?".into(), Component::display_name);
-                        craft_ui::ComboBox::from_id_salt(("asset-swap", def.name.as_str())).selected_text(shown).show_ui(ui, |ui| {
+                        egui::ComboBox::from_id_salt(("asset-swap", def.name.as_str())).selected_text(shown).show_ui(ui, |ui| {
                             for x in &lib {
                                 if ui.selectable_label(x.id == c, x.display_name()).clicked() && x.id != c {
                                     run(app, "instance.set", json!({"ids": [iid.0], "props": {def.name.clone(): x.id}}));
@@ -97,7 +97,7 @@ pub(crate) fn assets(app: &mut SlideApp, ui: &mut Ui) {
             });
         }
         ui.horizontal_wrapped(|ui| {
-            craft_ui::ComboBox::from_id_salt("asset-swap-instance").selected_text("Swap…").show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("asset-swap-instance").selected_text("Swap…").show_ui(ui, |ui| {
                 for x in &lib {
                     if ui.selectable_label(x.id == comp.id, x.display_name()).clicked() && x.id != comp.id {
                         run(app, "instance.swap", json!({"ids": [iid.0], "component": x.id}));
@@ -118,7 +118,7 @@ pub(crate) fn assets(app: &mut SlideApp, ui: &mut Ui) {
     }
 
     // Components.
-    ui.label(egui::RichText::new("Components").font(theme::bold(13.0)));
+    ui.label(egui::RichText::new("Components").size(13.0).strong());
     ui.horizontal(|ui| {
         ui.add(egui::TextEdit::singleline(&mut st.name).hint_text("Name").desired_width(120.0));
         let can = !selection.is_empty() && instance.is_none();
@@ -162,7 +162,7 @@ pub(crate) fn assets(app: &mut SlideApp, ui: &mut Ui) {
 
     // The layout library.
     ui.add_space(6.0);
-    egui::CollapsingHeader::new(egui::RichText::new("Layouts").font(theme::bold(13.0))).default_open(false).show(ui, |ui| {
+    egui::CollapsingHeader::new(egui::RichText::new("Layouts").size(13.0).strong()).default_open(false).show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
             for l in deckcraft_engine::library::layouts().iter().filter(|l| wanted(l.name)) {
                 if ui.button(l.name).on_hover_text("New slide from this layout").clicked() {
@@ -174,7 +174,7 @@ pub(crate) fn assets(app: &mut SlideApp, ui: &mut Ui) {
 
     // Styles.
     ui.add_space(6.0);
-    ui.label(egui::RichText::new("Styles").font(theme::bold(13.0)));
+    ui.label(egui::RichText::new("Styles").size(13.0).strong());
     ui.horizontal_wrapped(|ui| {
         let one = selection.len() == 1;
         if ui.add_enabled(one, egui::Button::new("Paint from Selection")).clicked() {

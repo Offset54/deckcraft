@@ -17,9 +17,8 @@ fn app() -> (Harness<'static, SlideApp>, ShapeId) {
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
     let id = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100.0, 100.0, 80.0, 60.0]})).unwrap()["id"].as_u64().unwrap();
     s.execute("selection.select", &json!({"ids": [id]})).unwrap();
-    let mut app = SlideApp::new(s, Services::default());
-    app.ui.tab = "Home".into();
-    let mut h = harness(app);
+    let mut h = harness(s, Services::default());
+    h.state_mut().ui.tab = "Home".into();
     h.run_steps(3);
     (h, ShapeId(id as u32))
 }
@@ -42,14 +41,9 @@ fn open_menu(h: &mut Harness<'static, SlideApp>, button: &str) {
 
 /// Type `hex` into the open menu's More Colors field and press Enter.
 fn type_hex(h: &mut Harness<'static, SlideApp>, hex: &str) {
-    let label = h.get_by_label("More Colors… #").rect();
-    let field = h
-        .get_all_by_role(Role::TextInput)
-        .filter(|n| n.rect().min.x >= label.max.x - 1.0 && (n.rect().center().y - label.center().y).abs() < 6.0)
-        .map(|n| n.rect().center())
-        .next()
-        .expect("the More Colors hex field");
+    let field = h.get_by_role_and_label(Role::TextInput, "More Colors…").rect().center();
     click_at(h, field);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
     h.input_mut().events.push(Event::Text(hex.into()));
     h.run_steps(2);
     for pressed in [true, false] {
@@ -76,7 +70,7 @@ fn a_colour_from_more_colors_is_offered_in_another_menu() {
     let (mut h, id) = app();
     // A new presentation has no Recent Colors row.
     open_menu(&mut h, "Shape Fill");
-    assert!(h.query_by_label("Recent Colors").is_none());
+    assert!(h.query_all_by_label("Recent Colors").next().is_none());
     type_hex(&mut h, "00AA55");
     assert_eq!(recent(&h), vec![Rgba::rgb(0x00, 0xAA, 0x55)]);
     // Remembering it added no undo step of its own: the last one is the fill.
@@ -84,8 +78,8 @@ fn a_colour_from_more_colors_is_offered_in_another_menu() {
 
     // The outline menu now offers it, and the swatch applies it.
     open_menu(&mut h, "Shape Outline");
-    assert!(h.query_by_label("Recent Colors").is_some());
-    let swatch = h.get_by_role_and_label(Role::Button, "Recent color #00AA55").rect().center();
+    assert!(h.query_all_by_label("Recent Colors").next().is_some());
+    let swatch = h.get_by_label("Recent color #00AA55").rect().center();
     click_at(&mut h, swatch);
     assert_eq!(line_rgb(&h, id).as_deref(), Some("00AA55"));
     // Picking a recent colour does not shuffle the list.
@@ -94,11 +88,14 @@ fn a_colour_from_more_colors_is_offered_in_another_menu() {
 
 #[test]
 fn the_eyedroppers_colour_is_remembered_too() {
-    let (mut h, _) = app();
-    // The Eyedropper hands its colour to the menu that asked; the grid notes it on the way.
-    open_menu(&mut h, "Shape Fill");
-    let menu = crate::eyedropper::open_menu(&h.ctx).expect("the open menu noted its button");
-    crate::eyedropper::store_result(&h.ctx, menu, "123456");
+    let (mut h, id) = app();
+    // The Eyedropper answers the Shape Fill menu that asked; taking the answer notes the colour.
+    h.state_mut().host_answers.push(craft::ui::runtime::requests::HostAnswer::Eyedropper {
+        key: "ribbon.home.shapeFill".into(),
+        color: craft::theme::Rgba([0x12, 0x34, 0x56, 0xFF]).into(),
+    });
     h.run_steps(4);
     assert_eq!(recent(&h), vec![Rgba::rgb(0x12, 0x34, 0x56)]);
+    let sh = h.state().session.active().unwrap().shape(id).unwrap().clone();
+    assert!(matches!(sh.fill, Some(Fill::Solid { color: ColorRef { base: ColorBase::Rgb { rgb }, .. } }) if rgb.hex() == "123456"), "{:?}", sh.fill);
 }

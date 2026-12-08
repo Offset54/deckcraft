@@ -154,3 +154,44 @@ plugin policy (`crates/engine/src/plugins.rs`) are adapted from FigCraft at `e75
 Apache-2.0); `NOTICE` carries that line. The sample deck, its pictures (drawn by a stub program in
 the test), the sample plugin and the golden pictures are contributor-original (`ATTRIBUTION.md`).
 
+
+## Upstream merge (2026-12-08)
+
+[Decision 023](decisions/023-upstream-merge-moved-up.md): upstream DeckCraft `main` at `680f2bb`
+(800 commits) merged on the craft-libs fork. Upstream replaced two things SlideCraft had built on,
+so SlideCraft's work was carried over onto the replacements rather than merged line by line.
+
+**`.pptx`.** Upstream now reads and writes through `craft-pptx`. SlideCraft's own reader and
+writer were removed. `crates/pptx/src/slidecraft.rs` writes every `sc:` extension (typography,
+runs, grid, threads, wrap, columns, canvas, modes, transitions, comment pins, talk target, design
+system, text styles) into the fork's `raw_ext` slots and reads them back; `p:presentationPr`
+(Recent Colors and the talk target) is patched after `craft-pptx` writes the package. A
+presentation saved by the older SlideCraft writer still opens: its `p:showPr` talk target is read.
+
+**Interface.** Upstream rebuilt the ribbon, panes, dialogs, canvas and Backstage on craft-ui
+components (typed dialogs, `Menu`/`MenuItem`, `SplitButton`, `RibbonGroup`, a canvas view). Every
+SlideCraft control was moved onto them:
+
+| Where | SlideCraft controls |
+|---|---|
+| Home | Text Styles menu (paragraph and character styles, Update Style to Match Selection); Typography in the Line Spacing menu (Paragraph Composer, Hyphenate, Snap to Baseline Grid, Optical Margins) |
+| Insert | Plugins menu (commands, file access, Remove, Import Plugin…); Generate Picture…; Labs: Poll, Alignment Scale, Prototype Link |
+| Design | Baseline Grid menu |
+| Shape Format | Convert to Vector Network; the editable Merge Shapes ops; Link Text Boxes menu |
+| Picture Format | Crop is a split button: Crop mode, plus Crop to Shape, Aspect Ratio, Fill, Fit and the preset crops |
+| Table | Column menu (column alignment, decimal tabs, column and header row styles) |
+| Animations | Reverse Path Direction in Effect Options for a motion path |
+| Canvas | Grid style bands, comment pins, Ink Replay frames; right-click Crop and Save as Picture… |
+| Comments pane | All / Open / Resolved filter (the pins follow it) on upstream's shared comments panel |
+| Font dialog | Kerning for fonts |
+| Backstage | PDF standard (screen, PDF/X-4, PDF/A-2b); `.slidecraft`, `.deckcraft`, TIFF and BMP in Change File Type |
+| Presenter view | The talk's pace (target, time left, ahead or behind) |
+| Colour menus | Recent Colors row in upstream's shared colour menu; More Colors and Eyedropper colours join it |
+| Help | Check for Updates stays off (decision 018) on top of upstream's Nightly rule |
+
+Upstream has no menu bar any more; SlideCraft's menu entries (Grid View, Variables, Assets,
+frames, components) are commands with menu paths, found in the command palette, and Grid View
+keeps its Cmd+Alt+B chord.
+
+The settings folder is SlideCraft's own (`SlideCraft` on macOS and Windows, `slidecraft` on
+Linux), as before, under upstream's new settings layer.

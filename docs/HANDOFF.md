@@ -1,6 +1,6 @@
 # SlideCraft: handoff
 
-Status on 2026-12-07: Phase 7 done on `claude/phase-7-extensibility`. **Every open question is answered** (decisions 010–022, 2026-12-07: "go with all as recommended"; [`decisions/pre-phase-8-questions.md`](decisions/pre-phase-8-questions.md)), on `claude/pre-phase-8-decisions`, which also fixes corpus item 7 (14 of 14 decks pass) and turns the in-app updater off (018). Next: the 2026-12-14 craft-libs check forks unless PR #4410 has merged (020); then one PR of the stack into `main` (017); then Phase 8, once the owner says go. Start here if you know nothing about this project.
+Status on 2026-12-08: **upstream DeckCraft is merged** (`680f2bb`, 800 commits) on `claude/upstream-merge-craft-libs-fork`, with every craft-libs crate on the `Offset54/craft-libs` fork (decision 023: the owner moved decision 020's 2026-12-14 date up and turned that scheduled check off). Every open question is answered (decisions 010–023). Next: one PR of the stack into `main` (017, needs the owner's word), then Phase 8 once the owner says go. Start here if you know nothing about this project.
 
 ## Goal
 
@@ -30,7 +30,12 @@ Made:
   - phases continue on `claude/new-session-lm99ab`
 - **Base moved onto upstream DeckCraft v0.19.0** before Phase 1 (merge `86be392`, no conflicts;
   [`recon.md`](recon.md) §11 item 2).
-- **Upstream merge deferred until 2026-12-14** ([`decisions/004-upstream-merge-deferred.md`](decisions/004-upstream-merge-deferred.md)):
+- **Upstream merged 2026-12-08 on the craft-libs fork** ([`decisions/023-upstream-merge-moved-up.md`](decisions/023-upstream-merge-moved-up.md)):
+  `.pptx` goes through `craft-pptx` with the fork's extension slots
+  ([`fork-patches.md`](fork-patches.md#craft-libs-fork)); the interface is upstream's craft-ui
+  rebuild with every SlideCraft control carried over ([`porting-log.md`](porting-log.md#upstream-merge-2026-12-08)).
+  Back to `storytold/craft-libs` once #4410 merges. The history before it:
+- *Was:* **Upstream merge deferred until 2026-12-14** ([`decisions/004-upstream-merge-deferred.md`](decisions/004-upstream-merge-deferred.md)):
   upstream now delegates `.pptx` to `craft-pptx`, which can't yet keep Phase 2's paragraph,
   run, table and shape-level extensions.
   - The owner posts [`upstream/craft-pptx-extension-slots.md`](upstream/craft-pptx-extension-slots.md)

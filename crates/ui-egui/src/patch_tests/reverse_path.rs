@@ -15,9 +15,8 @@ fn animated(effect: serde_json::Value) -> egui_kittest::Harness<'static, SlideAp
     let id = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100.0, 100.0, 80.0, 60.0]})).unwrap()["id"].as_u64().unwrap();
     s.execute("selection.select", &json!({"ids": [id]})).unwrap();
     s.execute("animation.add", &effect).unwrap();
-    let mut app = SlideApp::new(s, Services::default());
-    app.ui.tab = "Animations".into();
-    let mut h = harness(app);
+    let mut h = harness(s, Services::default());
+    h.state_mut().ui.tab = "Animations".into();
     h.run_steps(3);
     h
 }

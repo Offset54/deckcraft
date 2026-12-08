@@ -116,8 +116,10 @@ fn build() -> Mcp {
     // 5. Threaded text: one passage across three columns.
     m.tool("add_slide", json!({"layout": "titleOnly", "title": "One text, three columns"}));
     let story = format!("{PASSAGE} {PASSAGE} {PASSAGE}");
+    // 18 pt, the size the columns have always been drawn at: an empty box used to drop the size it
+    // was given (16), and since the 2026-12-08 upstream merge it keeps it.
     let cols: Vec<u64> =
-        [70, 365, 660].iter().map(|&x| Mcp::id(&m.tool("add_text_box", json!({"x": x, "y": 165, "w": 250, "text": "", "size": 16})))).collect();
+        [70, 365, 660].iter().map(|&x| Mcp::id(&m.tool("add_text_box", json!({"x": x, "y": 165, "w": 250, "text": "", "size": 18})))).collect();
     m.tool("set_text", json!({"id": cols[0], "text": story}));
     // Fixed-height columns: a text box grows to fit its text unless autofit is off.
     m.tool("select", json!({"ids": cols}));

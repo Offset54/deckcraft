@@ -13,12 +13,11 @@ fn harness() -> egui_kittest::Harness<'static, SlideApp> {
     for _ in 0..3 {
         s.execute("slide.new", &json!({})).unwrap();
     }
-    egui_kittest::Harness::builder().with_size(egui::vec2(1280.0, 800.0)).build_ui_state(
-        |ui, app: &mut SlideApp| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        },
-        SlideApp::new(s, Services::default()),
+    crate::test_harness::harness_with(
+        s,
+        Services::default(),
+        egui_kittest::Harness::builder().with_size(egui::vec2(1280.0, 800.0)).with_step_dt(1.0 / 60.0),
+        |_| {},
     )
 }
 

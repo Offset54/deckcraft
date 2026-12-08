@@ -2,36 +2,37 @@
 //! frame, and the frame's own size and place. Each field runs `picture.cropPosition`; the values
 //! shown come from `picture.cropInfo`. Also the Aspect Ratio list of the ribbon's Crop menu.
 
+use craft::ui::contract::{BodyCx, Props as _, Show as _};
+use craft::ui::menu::{Menu, MenuItem};
+use craft::ui::runtime::commands::CommandRef;
 use egui::{Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::theme;
-use crate::{SlideApp, widgets};
+use crate::{SlideApp, sc_widgets as widgets};
 
 /// Crop › Aspect Ratio, as grouped in the menu.
 pub(crate) const ASPECT_RATIOS: &[(&str, &[&str])] =
     &[("Square", &["1:1"]), ("Portrait", &["2:3", "3:4", "3:5", "4:5"]), ("Landscape", &["3:2", "4:3", "5:3", "5:4", "16:9", "16:10"])];
 
 /// The Aspect Ratio, Fill and Fit entries of the Crop menu.
-pub(crate) fn crop_menu_items(app: &mut SlideApp, ui: &mut Ui) {
-    ui.menu_button("Aspect Ratio", |ui| {
+pub(crate) fn crop_menu_items(ui: &mut Ui, cx: &mut BodyCx<'_>) {
+    Menu::submenu_row(ui, tl!("Aspect Ratio"), |ui, cx| {
         for (group, ratios) in ASPECT_RATIOS {
-            ui.label(egui::RichText::new(*group).font(theme::bold(12.0)));
+            MenuItem::heading(tl!(*group)).show(ui);
             for ratio in *ratios {
-                if ui.button(*ratio).clicked() {
-                    let _ = app.run("picture.cropAspect", json!({"ratio": ratio}));
-                    ui.close();
+                if MenuItem::command(CommandRef::with_params("picture.cropAspect", json!({"ratio": ratio}))).label(*ratio).show(ui).ran {
+                    cx.request_close();
                 }
             }
         }
     });
-    if ui.button("Fill").on_hover_text("The picture covers the frame; what overflows is cropped").clicked() {
-        let _ = app.run("picture.cropFill", json!({}));
-        ui.close();
-    }
-    if ui.button("Fit").on_hover_text("The whole picture shows inside the frame").clicked() {
-        let _ = app.run("picture.cropFit", json!({}));
-        ui.close();
+    // Fill: the picture covers the frame and what overflows is cropped. Fit: the whole picture
+    // shows inside the frame.
+    for (label, id) in [("Fill", "picture.cropFill"), ("Fit", "picture.cropFit")] {
+        if MenuItem::command(id).label(tl!(label)).show(ui).ran {
+            cx.request_close();
+        }
     }
 }
 
@@ -47,7 +48,7 @@ pub(super) fn crop_section(app: &mut SlideApp, ui: &mut Ui, id: u32) {
     let len = app.session.prefs.units;
     let (unit, suffix) = (len.points_per_unit(), len.suffix());
     ui.add_space(6.0);
-    ui.label(egui::RichText::new("Crop").font(theme::bold(13.0)));
+    ui.label(egui::RichText::new("Crop").size(13.0).strong());
     for (heading, fields) in FIELDS {
         ui.label(*heading);
         for (label, key) in *fields {

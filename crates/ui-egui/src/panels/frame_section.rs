@@ -5,7 +5,8 @@
 use deckcraft_model::canvas::{Align, AutoLayout, BoolOp, Constraints, Flow, Pin, Sizing, Track};
 use deckcraft_model::{Shape, ShapeKind};
 
-use super::{SlideApp, Ui, json, run, theme, vec2, widgets};
+use super::{SlideApp, Ui, json, run, vec2};
+use crate::sc_widgets as widgets;
 
 const PINS: [(Pin, &str, &str); 5] = [
     (Pin::Start, "start", "Start"),
@@ -24,7 +25,7 @@ pub(super) fn frame_section(app: &mut SlideApp, ui: &mut Ui, sh: &Shape) {
     let Some(st) = app.session.active() else { return };
     let parent = deckcraft_model::canvas::ancestors(st.shapes(), sh.id).and_then(|c| c.last().copied()).and_then(|g| st.shape(g)).cloned();
     ui.add_space(6.0);
-    ui.label(egui::RichText::new("Frame & Layout").font(theme::bold(13.0)));
+    ui.label(egui::RichText::new("Frame & Layout").size(13.0).strong());
     match (&sh.kind, sh.frame) {
         (ShapeKind::Group { .. }, Some(fr)) => {
             let mut clip = fr.clip;
@@ -99,7 +100,7 @@ pub(super) fn frame_section(app: &mut SlideApp, ui: &mut Ui, sh: &Shape) {
         ui.horizontal(|ui| {
             ui.add_sized(vec2(90.0, 20.0), egui::Label::new(label));
             let mut pick = None;
-            let r = craft_ui::ComboBox::from_id_salt(("frame-pin", key)).selected_text(pin_label(cur)).show_ui(ui, |ui| {
+            let r = egui::ComboBox::from_id_salt(("frame-pin", key)).selected_text(pin_label(cur)).show_ui(ui, |ui| {
                 for (p, id, l) in PINS {
                     if ui.selectable_label(p == cur, l).clicked() {
                         pick = Some(id);
@@ -120,7 +121,7 @@ fn choice<T: PartialEq + Copy>(app: &mut SlideApp, ui: &mut Ui, label: &str, cmd
         ui.add_sized(vec2(90.0, 20.0), egui::Label::new(label));
         let shown = items.iter().find(|(v, ..)| *v == cur).map(|(_, _, l)| *l).unwrap_or("");
         let mut pick = None;
-        let r = craft_ui::ComboBox::from_id_salt(("layout-choice", key)).selected_text(shown).show_ui(ui, |ui| {
+        let r = egui::ComboBox::from_id_salt(("layout-choice", key)).selected_text(shown).show_ui(ui, |ui| {
             for (v, word, l) in items {
                 if ui.selectable_label(*v == cur, *l).clicked() {
                     pick = Some(*word);
@@ -231,7 +232,7 @@ fn member_controls(app: &mut SlideApp, ui: &mut Ui, sh: &Shape) {
 pub(super) fn canvas_effects(app: &mut SlideApp, ui: &mut Ui, sh: &Shape) {
     let fx = sh.effects.clone().unwrap_or_default();
     ui.add_space(6.0);
-    ui.label(egui::RichText::new("Blur & Grain").font(theme::bold(13.0)));
+    ui.label(egui::RichText::new("Blur & Grain").size(13.0).strong());
     let max = deckcraft_model::style::MAX_BLUR;
     for (label, id, key, v) in
         [("Layer blur", "fx-layer-blur", "layer", fx.layer_blur), ("Background blur", "fx-bg-blur", "background", fx.background_blur)]

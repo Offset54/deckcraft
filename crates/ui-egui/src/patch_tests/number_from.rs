@@ -1,26 +1,29 @@
 //! Slide Size › Number slides from.
 
 use egui_kittest::kittest::Queryable;
+use serde_json::json;
 
-use super::{harness, new_app};
+use super::{new_app, request};
 
 fn first(h: &egui_kittest::Harness<'_, crate::SlideApp>) -> u32 {
     h.state().session.active().unwrap().doc.first_slide_number
 }
 
+fn open_slide_size(h: &mut egui_kittest::Harness<'_, crate::SlideApp>) {
+    h.state_mut().open_dialog("slideSize", json!({}));
+    h.run_steps(3);
+}
+
 #[test]
 fn the_slide_size_dialog_sets_the_first_slide_number() {
-    let mut app = new_app();
-    app.dialog = Some(crate::dialogs::Dialog::new("slideSize"));
-    let mut h = harness(app);
-    h.run_steps(3);
-    assert!(h.query_by_label("Number slides from:").is_some());
-    assert_eq!(h.state().dialog.as_ref().unwrap().fields.get("first").map(String::as_str), Some("1"));
-    h.state_mut().dialog.as_mut().unwrap().fields.insert("first".into(), "0".into());
-    h.run_steps(1);
-    h.get_by_label("OK").click();
-    h.run_steps(3);
-    assert!(h.state().dialog.is_none(), "status {:?}", h.state().status);
+    let mut h = new_app();
+    open_slide_size(&mut h);
+    assert!(h.query_all_by_label("Number slides from:").next().is_some());
+    let answer = request(&mut h, "ui.dialog.set", json!({"dialog": "top", "field": "first", "value": 0}));
+    assert_eq!(answer["ok"], true, "{answer}");
+    let answer = request(&mut h, "ui.dialog.confirm", json!({"dialog": "top"}));
+    assert_eq!(answer["ok"], true, "{answer}");
+    assert!(!crate::dialogs::open_keys(&h.ctx).iter().any(|key| key == "slideSize"), "the dialog closes");
     assert_eq!(first(&h), 0);
     // The size was left alone.
     let size = h.state().session.active().unwrap().doc.slide_size;
@@ -28,15 +31,11 @@ fn the_slide_size_dialog_sets_the_first_slide_number() {
 }
 
 #[test]
-fn a_bad_first_slide_number_keeps_the_dialog_open() {
-    let mut app = new_app();
-    app.dialog = Some(crate::dialogs::Dialog::new("slideSize"));
-    let mut h = harness(app);
-    h.run_steps(3);
-    h.state_mut().dialog.as_mut().unwrap().fields.insert("first".into(), "10000".into());
-    h.run_steps(1);
-    h.get_by_label("OK").click();
-    h.run_steps(3);
-    assert!(h.state().dialog.is_some());
+fn a_bad_first_slide_number_changes_nothing() {
+    let mut h = new_app();
+    open_slide_size(&mut h);
+    // Out of range: the field refuses it, and OK keeps the number the slides had.
+    let _ = request(&mut h, "ui.dialog.set", json!({"dialog": "top", "field": "first", "value": 10000}));
+    let _ = request(&mut h, "ui.dialog.confirm", json!({"dialog": "top"}));
     assert_eq!(first(&h), 1);
 }

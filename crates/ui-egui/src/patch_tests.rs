@@ -16,18 +16,27 @@ mod recent_colors;
 mod reverse_path;
 mod save_picture;
 
-/// The whole app in a test window.
-fn harness(app: SlideApp) -> Harness<'static, SlideApp> {
-    Harness::builder().with_size(egui::vec2(1440.0, 900.0)).with_step_dt(1.0 / 60.0).build_ui_state(
-        |ui, app: &mut SlideApp| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        },
-        app,
-    )
+/// The whole app in a test window, on `session`.
+fn harness(session: Session, services: Services) -> Harness<'static, SlideApp> {
+    crate::test_harness::harness(session, services)
 }
 
 /// The app on a new presentation.
-fn new_app() -> SlideApp {
-    SlideApp::new(Session::with_new(), Services::default())
+fn new_app() -> Harness<'static, SlideApp> {
+    harness(Session::with_new(), Services::default())
+}
+
+/// Sends one control request to the window, lets it draw, and returns the answer.
+fn request(h: &mut Harness<'static, SlideApp>, method: &str, params: serde_json::Value) -> serde_json::Value {
+    use craft::automation::control::{ControlRequest, Reply};
+    let (request, _reply) = ControlRequest::new(method, params);
+    let ctx = h.ctx.clone();
+    let Reply::Done(answer) = crate::control::handle(h.state_mut(), &ctx, &request) else { panic!("{method} must reply") };
+    h.run_steps(2);
+    answer
+}
+
+/// The fields of the open dialog `key`, `None` while it is closed.
+fn dialog_fields(h: &Harness<'static, SlideApp>, key: &str) -> Option<serde_json::Value> {
+    crate::dialogs::inspect(&h.ctx).as_array()?.iter().find(|dialog| dialog["key"] == key).map(|dialog| dialog["fields"].clone())
 }

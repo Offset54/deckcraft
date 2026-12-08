@@ -35,12 +35,11 @@ fn the_variables_pane_switches_the_deck_mode() {
     s.execute("variable.create", &json!({"collection": "Brand", "name": "deck/title", "type": "string", "value": "Quarterly review"})).unwrap();
     let r = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 150, 300, 160]})).unwrap();
     s.execute("variable.bind", &json!({"ids": [r["id"]], "field": "fill", "variable": "color/accent"})).unwrap();
-    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 1000.0)).build_ui_state(
-        |ui, app: &mut SlideApp| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        },
-        SlideApp::new(s, Services::default()),
+    let mut h = crate::test_harness::harness_with(
+        s,
+        Services::default(),
+        egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 1000.0)).with_step_dt(1.0 / 60.0),
+        |_| {},
     );
     h.state_mut().run("view.variables", json!({})).unwrap();
     h.run_steps(5);
@@ -69,12 +68,11 @@ fn the_assets_pane_inserts_and_edits_instances() {
     s.execute("designStyle.create", &json!({"type": "paint", "name": "Brand", "color": "#1B7FA6"})).unwrap();
     s.execute("designStyle.create", &json!({"type": "grid", "name": "12 col", "columns": 12, "gutter": 16, "margin": 48})).unwrap();
     s.execute("designStyle.apply", &json!({"style": "12 col", "slides": "all"})).unwrap();
-    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 1000.0)).build_ui_state(
-        |ui, app: &mut SlideApp| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        },
-        SlideApp::new(s, Services::default()),
+    let mut h = crate::test_harness::harness_with(
+        s,
+        Services::default(),
+        egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 1000.0)).with_step_dt(1.0 / 60.0),
+        |_| {},
     );
     h.state_mut().run("view.assets", json!({})).unwrap();
     h.run_steps(4);

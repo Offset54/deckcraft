@@ -18,7 +18,7 @@ fn png() -> Vec<u8> {
 }
 
 /// A square picture stretched into a 400 x 200 pt frame at (100, 100), selected.
-fn app() -> (SlideApp, u32) {
+fn app() -> (Session, u32) {
     let mut s = Session::with_new();
     s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
     let data = deckcraft_engine::cmd::base64_encode(&png());
@@ -26,7 +26,7 @@ fn app() -> (SlideApp, u32) {
         s.execute("insert.picture", &json!({"name": "p.png", "data": data, "rect": [100.0, 100.0, 400.0, 200.0]})).unwrap()["id"].as_u64().unwrap();
     s.execute("selection.select", &json!({"ids": [id]})).unwrap();
     s.prefs.units = Unit::Points;
-    (SlideApp::new(s, Services::default()), id as u32)
+    (s, id as u32)
 }
 
 fn crop(h: &Harness<'static, SlideApp>, id: u32) -> [f64; 4] {
@@ -44,41 +44,64 @@ fn near(got: [f64; 4], want: [f64; 4]) {
     assert!(got.iter().zip(&want).all(|(a, b)| (a - b).abs() < 1e-6), "{got:?} vs {want:?}");
 }
 
+/// The app in a window wide enough that the Picture Format ribbon doesn't scroll.
+fn wide(s: Session) -> Harness<'static, SlideApp> {
+    crate::test_harness::harness_with(
+        s,
+        Services::default(),
+        Harness::builder().with_size(egui::vec2(2200.0, 900.0)).with_step_dt(1.0 / 60.0),
+        |_| {},
+    )
+}
+
+fn click_at(h: &mut Harness<'static, SlideApp>, pos: egui::Pos2) {
+    h.event(egui::Event::PointerMoved(pos));
+    h.run_steps(2);
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        h.run_steps(2);
+    }
+    h.run_steps(2);
+}
+
+/// Opens Crop's menu with a click on its split button's arrow.
 fn open_crop_menu(h: &mut Harness<'static, SlideApp>) {
-    h.get_by_role_and_label(Role::Button, "Crop options").click();
-    h.run_steps(3);
+    let arrow = h.get_by_role_and_label(Role::Button, "Crop options").rect().center();
+    click_at(h, arrow);
+}
+
+/// Clicks the open menu's row `label`.
+fn choose(h: &mut Harness<'static, SlideApp>, label: &str) {
+    let row = h.get_by_label(label).rect().center();
+    click_at(h, row);
 }
 
 #[test]
 fn the_crop_menu_fills_and_fits() {
-    let (mut app, id) = app();
-    app.ui.tab = "Picture Format".into();
-    let mut h = harness(app);
+    let (s, id) = app();
+    let mut h = wide(s);
+    h.state_mut().ui.tab = "Picture Format".into();
     h.run_steps(3);
     open_crop_menu(&mut h);
-    h.get_by_label("Fill").click();
-    h.run_steps(3);
+    choose(&mut h, "Fill");
     // The square picture covers the 2:1 frame: a quarter cut off the top and the bottom.
     near(crop(&h, id), [0.0, 0.25, 0.0, 0.25]);
     assert_eq!(h.state().session.active().unwrap().history.undo.last().unwrap().label, "Fill");
     open_crop_menu(&mut h);
-    h.get_by_label("Fit").click();
-    h.run_steps(3);
+    choose(&mut h, "Fit");
     near(crop(&h, id), [-0.5, 0.0, -0.5, 0.0]);
 }
 
 #[test]
 fn the_crop_menu_offers_aspect_ratios() {
-    let (mut app, id) = app();
-    app.ui.tab = "Picture Format".into();
-    let mut h = harness(app);
+    let (s, id) = app();
+    let mut h = wide(s);
+    h.state_mut().ui.tab = "Picture Format".into();
     h.run_steps(3);
     open_crop_menu(&mut h);
-    h.get_by_label("Aspect Ratio").click();
-    h.run_steps(3);
+    choose(&mut h, "Aspect Ratio");
     assert!(h.query_by_label("16:9").is_some() && h.query_by_label("Portrait").is_some());
-    h.get_by_label("1:1").click();
-    h.run_steps(3);
+    choose(&mut h, "1:1");
     // The largest square inside the 400 x 200 picture, centred.
     let x = frame(&h, id);
     assert!((x.w - 200.0).abs() < 1e-6 && (x.h - 200.0).abs() < 1e-6 && (x.x - 200.0).abs() < 1e-6, "{x:?}");
@@ -105,10 +128,10 @@ fn type_into(h: &mut Harness<'static, SlideApp>, name: &str, text: &str) {
 
 #[test]
 fn the_format_pane_shows_and_sets_the_crop_position() {
-    let (mut app, id) = app();
-    app.ui.pane = Some("format".into());
-    app.ui.format_tab = "picture".into();
-    let mut h = harness(app);
+    let (s, id) = app();
+    let mut h = harness(s, Services::default());
+    h.state_mut().ui.pane = Some("format".into());
+    h.state_mut().ui.format_tab = "picture".into();
     h.run_steps(4);
     assert_eq!(field(&h, "Picture position Width").1, "400 pt");
     assert_eq!(field(&h, "Crop position Left").1, "100 pt");

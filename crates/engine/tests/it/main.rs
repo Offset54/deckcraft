@@ -8,6 +8,7 @@ mod golden;
 mod image_hook;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod import_design;
+mod insert_metafile;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod native_archive;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

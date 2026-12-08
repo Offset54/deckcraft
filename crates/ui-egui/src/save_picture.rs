@@ -3,8 +3,6 @@
 //! of .png, .jpg, .gif, .tif, .bmp). Without a save dialog (the web app) the picture is handed
 //! over as a PNG download.
 
-use serde_json::{Value, json};
-
 use crate::SlideApp;
 
 /// A file name for the selection: the object's name without characters a file system refuses.
@@ -25,19 +23,5 @@ pub(crate) fn suggested_name(app: &SlideApp) -> String {
 /// Ask for a place and save the selected objects there as one picture.
 pub(crate) fn save_as_picture(app: &mut SlideApp) {
     let suggested = suggested_name(app);
-    if let Some(pick) = app.services.pick_save.as_mut() {
-        let Some(path) = pick(&suggested) else { return };
-        if app.run("shape.saveAsPicture", json!({"path": path})).is_ok() {
-            app.set_status(format!("Saved {path}"));
-        }
-        return;
-    }
-    // No save dialog: hand the PNG to the host as a download.
-    let picture = app.run("shape.saveAsPicture", json!({"format": "png"}));
-    let bytes = picture.ok().and_then(|v| v.get("data").and_then(Value::as_str).and_then(deckcraft_engine::cmd::base64_decode));
-    match (bytes, app.services.download.as_mut()) {
-        (Some(bytes), Some(download)) => download(&suggested, &bytes),
-        (Some(_), None) => app.set_status("Saving a picture needs a file picker, which this window doesn't have."),
-        (None, _) => {}
-    }
+    app.pick_picture_save(&suggested);
 }

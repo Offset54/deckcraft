@@ -17,12 +17,11 @@ fn harness() -> (egui_kittest::Harness<'static, SlideApp>, Vec<u64>) {
         s.execute("shape.fill", &json!({"color": color})).unwrap();
         ids.push(r["id"].as_u64().unwrap());
     }
-    let h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 1300.0)).build_ui_state(
-        |ui, app: &mut SlideApp| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        },
-        SlideApp::new(s, Services::default()),
+    let h = crate::test_harness::harness_with(
+        s,
+        Services::default(),
+        egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 1300.0)).with_step_dt(1.0 / 60.0),
+        |_| {},
     );
     (h, ids)
 }

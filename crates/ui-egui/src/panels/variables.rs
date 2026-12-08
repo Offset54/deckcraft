@@ -6,7 +6,8 @@ use deckcraft_model::variables::{BIND_FIELDS, DesignSystem, VarKind, VarValue};
 use egui::{Color32, Sense, Stroke, Ui, vec2};
 use serde_json::{Value, json};
 
-use super::{SlideApp, run, theme, widgets};
+use super::{SlideApp, run};
+use crate::sc_widgets as widgets;
 
 /// Pane state kept in egui's memory (not saved).
 #[derive(Clone, Default)]
@@ -41,7 +42,7 @@ pub(crate) fn variables(app: &mut SlideApp, ui: &mut Ui) {
     ui.horizontal(|ui| {
         ui.label("Collection");
         let current = st.collection.and_then(|c| ds.collection(c)).map(|c| c.name.clone()).unwrap_or_else(|| "None".into());
-        craft_ui::ComboBox::from_id_salt("var-collection").selected_text(current).show_ui(ui, |ui| {
+        egui::ComboBox::from_id_salt("var-collection").selected_text(current).show_ui(ui, |ui| {
             for c in &ds.collections {
                 ui.selectable_value(&mut st.collection, Some(c.id), &c.name);
             }
@@ -68,7 +69,7 @@ pub(crate) fn variables(app: &mut SlideApp, ui: &mut Ui) {
 
     // Modes: the deck's, then this slide's.
     ui.add_space(6.0);
-    ui.label(egui::RichText::new("Mode").font(theme::bold(13.0)));
+    ui.label(egui::RichText::new("Mode").size(13.0).strong());
     let deck_mode = ds.deck_mode(coll.id);
     ui.horizontal_wrapped(|ui| {
         for m in &coll.modes {
@@ -81,7 +82,7 @@ pub(crate) fn variables(app: &mut SlideApp, ui: &mut Ui) {
         ui.label("This slide");
         let own = slide_modes.iter().find(|(c, _)| *c == coll.id).map(|(_, m)| *m);
         let text = own.and_then(|m| coll.mode(m)).map_or_else(|| "Follow deck".to_string(), |m| m.name.clone());
-        craft_ui::ComboBox::from_id_salt("var-slide-mode").selected_text(text).show_ui(ui, |ui| {
+        egui::ComboBox::from_id_salt("var-slide-mode").selected_text(text).show_ui(ui, |ui| {
             if ui.selectable_label(own.is_none(), "Follow deck").clicked() && own.is_some() {
                 run(app, "variable.mode", json!({"collection": coll.id, "mode": null, "slides": [slide_index]}));
             }
@@ -102,7 +103,7 @@ pub(crate) fn variables(app: &mut SlideApp, ui: &mut Ui) {
 
     // Variables, one row each with a value per mode.
     ui.add_space(6.0);
-    ui.label(egui::RichText::new("Variables").font(theme::bold(13.0)));
+    ui.label(egui::RichText::new("Variables").size(13.0).strong());
     let vars: Vec<_> = ds.variables.iter().filter(|v| v.collection == coll.id).cloned().collect();
     egui::Grid::new("var-grid").num_columns(coll.modes.len() + 2).striped(true).show(ui, |ui| {
         ui.label(egui::RichText::new("Name").weak());
@@ -134,7 +135,7 @@ pub(crate) fn variables(app: &mut SlideApp, ui: &mut Ui) {
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         ui.add(egui::TextEdit::singleline(&mut st.new_name).hint_text("color/brand").desired_width(110.0));
-        craft_ui::ComboBox::from_id_salt("var-kind").width(80.0).selected_text(KINDS.get(st.new_kind).map_or("", |k| k.1)).show_ui(ui, |ui| {
+        egui::ComboBox::from_id_salt("var-kind").width(80.0).selected_text(KINDS.get(st.new_kind).map_or("", |k| k.1)).show_ui(ui, |ui| {
             for (i, (_, label)) in KINDS.iter().enumerate() {
                 ui.selectable_value(&mut st.new_kind, i, *label);
             }
@@ -197,7 +198,7 @@ fn value_cell(app: &mut SlideApp, ui: &mut Ui, ds: &DesignSystem, var: u32, mode
             let (r, resp) = ui.allocate_exact_size(vec2(36.0, 18.0), Sense::click());
             ui.painter().rect(r, 3.0, rgb32(c), Stroke::new(1.0, Color32::GRAY), egui::StrokeKind::Inside);
             let resp = resp.on_hover_text(format!("#{}", c.hex()));
-            let sc = super::scheme(app);
+            let sc = crate::panels::scheme(app);
             widgets::color_popup(&resp).show(|ui| {
                 if let Some(Some(cr)) = widgets::color_grid(ui, &sc, None) {
                     let rgb = cr.resolve(&sc, None);

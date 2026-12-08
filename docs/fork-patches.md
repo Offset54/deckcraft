@@ -58,6 +58,30 @@ Files each feature patch touches (paths under `crates/`):
 | 11 | `b2d72e7` | Custom builds carry no ArtCraft marks | Built with `CRAFT_CUSTOM_BUILD` set, the About window says the build is unofficial and based on DeckCraft by the ArtCraft team | `ui-egui/src/dialogs/about.rs` | `dialogs::about::patch_tests::a_custom_build_says_it_is_unofficial_and_an_official_one_says_nothing` (added 2026-11-17) |
 | 12 | `787bea1`, `fa4973f`, `3c1d282` | Fork-only build | `custom-windows.yml` builds unsigned Windows x64 packages of `custom/patches` and runs the patch tests first; `CUSTOM-BUILD.md` lists the patches | `.github/workflows/custom-windows.yml`, `CUSTOM-BUILD.md` | The workflow is its own check |
 
+## craft-libs fork
+
+Since 2026-12-08 ([decision 023](decisions/023-upstream-merge-moved-up.md)) every craft-libs crate
+comes from `Offset54/craft-libs`, branch `slidecraft/ext-slots-82ae596`, at `7590a5a`. That is a
+departure from `AGENTS.md` rule 10 ("Git dependencies SHOULD come only from storytold") until
+[storytold/craft-libs#4410](https://github.com/storytold/craft-libs/pull/4410) merges; then the pins go
+back to `storytold/craft-libs` at a merged `rev` ([fork plan §5](upstream/craft-libs-fork-plan.md)).
+
+The branch is upstream DeckCraft's own pin, `82ae596`, plus:
+
+| Commit | From | What it does |
+|---|---|---|
+| `fe5abbe` | #4410 | Keeps unknown `a:extLst` children on paragraph, run, table and shape properties (`raw_ext` slots, also on slide, layout, master and presentation) |
+| `e24ae41` | #4410 | Kept extensions keep their list's namespaces and count only what is kept |
+| `17326d6` | #4410 | Kept extensions keep their list's default namespace; split runs share them |
+| `1623e70` | #4410 | Declarations copied from an extension list count against the part's namespace budget |
+| `e2ca011` | #4410 | Test: a kept extension whose prefix only the slide root declares |
+| `2b4e6ab` | SlideCraft | A Play media effect keeps its clip length through a save |
+| `d240bce` | SlideCraft | A theme line style without a fill keeps none |
+| `7590a5a` | SlideCraft | SmartArt drawing text without its own anchor is written centred |
+
+The last three fix round trips SlideCraft's tests caught (media timing, theme lines, SmartArt).
+They are not in #4410 and would go upstream as their own PRs; nothing has been posted.
+
 ## Known behaviour differences (from `CUSTOM-BUILD.md`)
 
 - Reverse Path Direction was written from the file format, not checked against PowerPoint.

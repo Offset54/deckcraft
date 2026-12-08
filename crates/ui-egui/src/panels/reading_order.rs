@@ -9,7 +9,7 @@ use egui::{Align2, CornerRadius, Id, Rect, Role, Sense, Stroke, Ui, WidgetInfo, 
 use serde_json::json;
 
 use crate::SlideApp;
-use crate::icons::{self, Icon};
+use crate::icons::Icon;
 use crate::theme::{self, Tokens};
 
 const ROW_H: f32 = 38.0;
@@ -70,16 +70,11 @@ fn sibling_blocks(items: &[ReadingItem], rects: &[Rect], parent: Option<u32>) ->
     out
 }
 
-fn small_icon_button(ui: &mut Ui, icon: Icon, label: &str, enabled: bool) -> egui::Response {
-    let t = Tokens::get(ui.ctx());
-    let (rect, resp) = ui.allocate_exact_size(vec2(24.0, 22.0), if enabled { Sense::click() } else { Sense::hover() });
-    resp.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, label));
-    if enabled && resp.hovered() {
-        ui.painter().rect_filled(rect, CornerRadius::same(4), t.hover);
-    }
-    ui.painter().rect_stroke(rect, CornerRadius::same(4), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-    icons::paint(ui.painter(), rect.shrink(4.0), icon, t.text, !enabled);
-    resp.on_hover_text(label)
+fn small_icon_button(ui: &mut Ui, icon: Icon, label: &str, enabled: bool) -> bool {
+    use craft::ui::buttons::IconButton;
+    use craft::ui::contract::{Props as _, Show as _};
+    use craft::ui::primitives::IconSpec;
+    craft::ui::contract::clicked(&IconButton::new(IconSpec::svg(icon.id())).label(crate::i18n::t(label).to_owned()).enabled(enabled).show(ui))
 }
 
 /// Render the Reading Order pane.
@@ -100,12 +95,12 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
     ui.horizontal(|ui| {
         let up = one.as_ref().is_some_and(|i| i.index > 0);
         let down = one.as_ref().is_some_and(|i| i.index + 1 < i.siblings);
-        if small_icon_button(ui, Icon::ChevronUp, "Move Up", up).clicked()
+        if small_icon_button(ui, Icon::ChevronUp, "Move Up", up)
             && let Some(i) = &one
         {
             run(app, "arrange.reorder", json!({"id": i.id, "index": i.index.saturating_sub(1)}));
         }
-        if small_icon_button(ui, Icon::ChevronDown, "Move Down", down).clicked()
+        if small_icon_button(ui, Icon::ChevronDown, "Move Down", down)
             && let Some(i) = &one
         {
             run(app, "arrange.reorder", json!({"id": i.id, "index": i.index + 1}));
@@ -154,7 +149,11 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
             egui::StrokeKind::Inside,
         );
         if read {
-            icons::paint(&painter, tick.shrink(1.0), Icon::Check, t.text, false);
+            // A drawn tick: two strokes inside the box.
+            let r = tick.shrink(3.0);
+            let stroke = Stroke::new(1.6, t.text);
+            painter.line_segment([pos2(r.min.x, r.center().y), pos2(r.min.x + r.width() * 0.4, r.max.y)], stroke);
+            painter.line_segment([pos2(r.min.x + r.width() * 0.4, r.max.y), pos2(r.max.x, r.min.y)], stroke);
         }
         let ink = if item.decorative || item.hidden { t.text_faint } else { t.text };
         let text_x = x0 + 22.0;

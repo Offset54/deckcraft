@@ -19,9 +19,8 @@ fn pane() -> (Harness<'static, SlideApp>, [u64; 3]) {
         ids[k] = r["id"].as_u64().unwrap();
         s.execute("shape.rename", &json!({"id": ids[k], "name": name})).unwrap();
     }
-    let mut app = SlideApp::new(s, Services::default());
-    app.ui.tab = "Review".into();
-    let mut h = harness(app);
+    let mut h = harness(s, Services::default());
+    h.state_mut().ui.tab = "Review".into();
     h.run_steps(3);
     h.get_by_role_and_label(Role::Button, "Reading Order").click();
     h.run_steps(3);
