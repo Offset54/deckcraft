@@ -629,6 +629,12 @@ impl Exporter<'_> {
             if self.opts.standard == Standard::PdfA2b && !print::archival_font(run.face.data(), run.face.upem) {
                 continue;
             }
+            // A character no font has (such as a private-use bullet from a symbol font the
+            // machine lacks) is shaped as glyph 0, `.notdef`, which PDF/A forbids in text. Its run
+            // stays out of the searchable layer for PDF/A; the slide still draws it as artwork.
+            if self.opts.standard == Standard::PdfA2b && run.glyphs.iter().any(|g| g.0 == 0) {
+                continue;
+            }
             let font = self.font(&run.face)?;
             let n = run.glyphs.len();
             let ranges = glyph_text_ranges(&text, run.chars, &run.cells, n);

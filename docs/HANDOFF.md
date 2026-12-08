@@ -75,7 +75,7 @@ Made:
   - One PR of the stack into `main` after the upstream merge (017).
   - **The in-app updater is off**: it offered upstream DeckCraft releases (018).
   - The installer patch is tested by the owner, then applied as Phase 8's first packaging arc (019).
-  - Fork craft-libs on 2026-12-14 unless #4410 has merged (020).
+  - Fork craft-libs on 2026-12-14 unless #4410 has merged (020); moved up to 2026-12-08 and done, with the upstream merge (023).
   - The owner runs the PowerPoint, `fetch.ps1` and 60 fps checks (021).
   - View mode stays window state (022).
 - **Real-world test decks** live in the separate public repo
@@ -119,14 +119,14 @@ Earlier questions (all decided now; context in [`recon.md`](recon.md) §11 and
   matches [`pptx-corpus/manifest.json`](pptx-corpus/manifest.json).
 - [`pptx-corpus/fetch.ps1`](pptx-corpus/fetch.ps1) downloads them, with Zenodo as a fallback.
 - Results ([`pptx-corpus/baseline.md`](pptx-corpus/baseline.md)): no crash and no hang. 13 of 14
-  decks pass (run again on the Phase 5 branch at `dbc68f9` on 2026-11-30, and on the Phase 6 branch with decision 008 on 2026-12-01: same result). Deck 11 lost each narration's play length on save and reopen; fixed on `claude/pre-phase-8-decisions` (2026-12-07): **14 of 14** pass.
+  decks pass (run again on the Phase 5 branch at `dbc68f9` on 2026-11-30, and on the Phase 6 branch with decision 008 on 2026-12-01: same result). Deck 11 lost each narration's play length on save and reopen; fixed on `claude/pre-phase-8-decisions` (2026-12-07): **14 of 14** pass. On the merged branch (2026-12-08): **14 of 14** again, and all 14 pass PDF/A-2b in veraPDF (decision 023).
 - Open items, and details, are in [`pptx-corpus/HANDOFF.md`](pptx-corpus/HANDOFF.md).
 
 ## Where things are
 
 | What | Where |
 |---|---|
-| Main branch for the work | `Offset54/deckcraft` `claude/phase-7-extensibility`. It contains `claude/phase-6-import-export` and, through it, every earlier branch: `claude/phase-5-presenting`, `claude/phase-4-design-system`, `claude/new-session-lm99ab` (Phases 0–2 and the corpus fixes), `claude/phase-3-canvas` and `claude/owner-decisions`. The fork's `main` is still at 2026-11-13. No PR |
+| Main branch for the work | `Offset54/deckcraft` `claude/upstream-merge-craft-libs-fork` (2026-12-08): upstream DeckCraft merged on the craft-libs fork, on top of `claude/pre-phase-8-decisions`. Before it: `claude/phase-7-extensibility`. It contains `claude/phase-6-import-export` and, through it, every earlier branch: `claude/phase-5-presenting`, `claude/phase-4-design-system`, `claude/new-session-lm99ab` (Phases 0–2 and the corpus fixes), `claude/phase-3-canvas` and `claude/owner-decisions`. The fork's `main` is still at 2026-11-13. No PR |
 | Key commits | `87d4bbb` Phase 0 · `86be392` upstream v0.19.0 merge · `d16f329` Phase 1 report · `efe1de7` SlideCraft rebrand · `528c9d9` decision 001 corpus update · `15094d8` Phase 4 with owner decisions · `ce95dfe` `14cf576` `5080fde` Phase 5 arcs · `f3f9060` (P6.1–P6.2) `eb58f9d` (P6.3) `c344e99` (P6.4) Phase 6 arcs · `739f863` decision 008 · `618dfa7` its merge into Phase 6 · `1795618` `3b34b96` `995dc07` `2946834` Phase 7 arcs (P7.1–P7.4) |
 | Corpus docs branch | `claude/pptx-corpus-manifest` at `e1504e7`, already merged here |
 | Brief's first commit | `claude/pensive-gates-mw50t6` at `4e7ddd2`; the same file is in this branch |
@@ -146,8 +146,8 @@ Earlier questions (all decided now; context in [`recon.md`](recon.md) §11 and
      `wasm32-unknown-unknown` ([`recon.md`](recon.md) §12).
    - Run `CARGO_INCREMENTAL=0 cargo xtask ci`. With incremental builds, `target/` reaches 28 GB.
 3. Phase 7 is done (it includes Phase 6 and decision 008). Every open question is decided
-   (decisions 010–022). The order from here: the 2026-12-14 craft-libs check and upstream merge
-   (decisions 004 and 020), one PR of the stack into `main` (017), then Phase 8 from `main` once the
+   (decisions 010–023). Upstream is merged on the craft-libs fork (023, 2026-12-08). The order from
+   here: one PR of the stack into `main` (017), then Phase 8 from `main` once the
    owner says go. Phase 8's first packaging arc is the installer patch, after the owner's checklist
    (019); its polish list includes the Plugins parameter form (009) and the Save-upgrade notice (012).
 4. Phase 4's design system: `crates/model/src/{variables,design_styles,component,design_kit}.rs`,

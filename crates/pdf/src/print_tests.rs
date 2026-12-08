@@ -150,3 +150,15 @@ fn cff_fonts_off_1000_units_stay_out_of_a_pdfa_text_layer() {
     assert!(archival_font(b"\0\x01\0\0", 2048.0), "TrueType outlines at any size");
     assert!(archival_font(b"\0\x01\0\0", 64.0));
 }
+
+/// Corpus deck 06's private-use bullets have no glyph in any installed font; shaped as `.notdef`,
+/// they made PDF/A-2b export fail. A character no font can have must not stop the export.
+#[test]
+fn a_character_no_font_has_does_not_stop_a_pdfa_export() {
+    let mut p = deck(1);
+    if let Some(sh) = Arc::make_mut(&mut p.slides[0]).shapes.first_mut() {
+        sh.text = Some(TextBody::from_text("Bullet \u{10FFFD} here"));
+    }
+    let bytes = export(&p, &with(Standard::PdfA2b)).expect("PDF/A-2b export");
+    assert!(text(&bytes).contains("pdfaid:part"), "a PDF/A file");
+}

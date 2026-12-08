@@ -25,6 +25,15 @@ DeckCraft. The owner chose not to wait for that date:
 | Scheduled check | The 2026-12-14 task is off (the owner asked, 2026-12-08) |
 | Sample decks | `samples/phase-2`, `-5`, `-6` and `-7` re-saved: upstream's model now records which slides have a notes page (`hasNotesSlide`) and each paragraph's end formatting (`endProps`), so the MCP scripts build those fields. Phase 2's thread columns also asked for 16 pt, which an empty text box used to drop; it now keeps the size, so the script asks for the 18 pt the columns were always drawn at. **Every golden picture is unchanged** |
 
+## Checks on the merged branch (2026-12-08)
+
+| Check | Result |
+|---|---|
+| `cargo xtask ci` | All 8 steps pass (fmt, pdf-deps, clippy, test, doctest, assets, layers, wasm); 2,685 tests, 0 failed, at the merge commit |
+| Golden pictures and `.pptx` round trips of the samples | Unchanged, all pass |
+| `.pptx` corpus (14 decks, `Offset54/slidecraft-pptx-corpus` at `b94da4b`) | **14 of 14**: 0 parts damaged on open, 0 losses after save and reopen |
+| PDF/A-2b, veraPDF 1.28.2 | **Pass** on the seven sample decks, the built-in sample and all 14 corpus decks; a screen PDF fails, as it should. Deck 06 first failed: since the merge the PDF writer refuses a `.notdef` glyph in PDF/A text, and its private-use bullets have no glyph in any installed font. Such a run now stays out of the searchable text layer (the slide still draws it); test `a_character_no_font_has_does_not_stop_a_pdfa_export` |
+
 ## Departures
 
 - **Rule 10 of `AGENTS.md`** ("Git dependencies SHOULD come only from storytold"). The
