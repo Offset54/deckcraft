@@ -16,7 +16,7 @@
 | 3 | SlideCraft commands reachable without the menu bar | **Done**: 13 commands that had only the palette got pane or menu places | `70da129` | — |
 | 4 | Installer patch on the merged base | **Done, held**: rebased, macOS rename and the vendor mimetype added, checked as far as Linux allows | `46c9abd` | Owner: decision 007's checklist on real machines |
 | 4b | Updater off after the merge | **Confirmed**: `SELF_UPDATE = false` (`crates/ui-egui/src/dialogs/updates_ui.rs:18`) | — | — |
-| 5 | Upstream-merge loose ends | **None found** beyond gap 3; corpus, veraPDF, PDF/X-4 and every bench budget re-run and pass (§3) | — | — |
+| 5 | Upstream-merge loose ends | **One left open**: SlideCraft's own panes (Variables, Assets, Frame) still use their older colour grid, which has no Eyedropper; the ribbon's colour menus have both, with Recent Colors. Otherwise none beyond gap 3. Corpus, veraPDF, PDF/X-4 and every bench budget re-run and pass (§3) | — | Phase 8 polish (moving the panes onto upstream's shared colour menu) |
 | 6 | Phase 7 leftovers (decision 009) | **Nothing open before Phase 8**: the owner put the Plugins parameter form in Phase 8 (009), as the Save-upgrade notice (012) | — | Phase 8 |
 | 7 | Docs Phase 8 builds on | **Fixed where wrong**: `mcp.md`, `control-protocol.md`, porting log, fork patches, decision 007 | `b292643`, this commit | — |
 | 8 | Stale branches | **Listed** (§6); none deleted | — | Owner |
