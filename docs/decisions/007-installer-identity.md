@@ -45,6 +45,30 @@ Made on 2026-11-24 from `claude/new-session-lm99ab` at `e3371cd`. It's one commi
 Unchanged on purpose: the binary names `deckcraft` and `deckcraft-cli` (decision 001), the icon
 artwork, and `application/x-deckcraft`.
 
+## Rebased on the upstream merge (2026-12-09)
+
+The patch was remade on `claude/upstream-merge-craft-libs-fork` after upstream's 800-commit merge
+(decision 023); it applies cleanly with `git am` (28 files, +168/−136). Changes from the version
+above:
+- `.slidecraft` registers `application/vnd.offset54.slidecraft-archive+zip`
+  ([decision 015](015-mimetype-vendor-tree.md)), not `application/x-slidecraft`;
+- the macOS rename is done: `SlideCraft.app`, executable `SlideCraft`, `SlideCraft.icns`, DMG
+  volume `SlideCraft`, `dmg-layout.DS_Store` regenerated (`generate.py`), the bundled CLI signed
+  as `io.github.offset54.slidecraft-cli`;
+- upstream's newer identity points follow: `os_window::APP_ID` reads `brand::APP_ID`, the Windows
+  icon resource and MSI icon are `slidecraft.ico`;
+- icons are SlideCraft's provisional ones (`packaging/slidecraft-icons.sh`), not DeckCraft's
+  renamed; DeckCraft's stay for Nightly's provenance, and Linux and FreeBSD packages install only
+  the app's own hicolor icons, so they don't collide with a DeckCraft package.
+
+Ran here: `git apply --check` on `70da129`; `cargo test -p deckcraft --bin deckcraft every_desktop
+windows_resource` (2 passed); `cargo test -p deckcraft-ui-egui --test flatpak_updates` (1);
+`os_window` (1); `cargo xtask assets`; clippy and fmt; `desktop-file-validate`; `appstreamcli
+validate --no-net` (passes); `update-mime-database` maps `*.slidecraft` to the vendor type;
+`bash -n` on the three package scripts. Not run: any installer build, WiX, `packaging-lint`.
+Still left to the owner: the checklist below, and the DMG background art, which still shows
+DeckCraft's icon on its colour field.
+
 ## What it breaks or migrates for existing installs
 
 - **No in-place upgrade from a DeckCraft-identity build.** A new UpgradeCode, bundle id and
@@ -105,8 +129,7 @@ installer build.
    menu entry, the window icon and grouping (the app id has to match `StartupWMClass`), double-clicking
    `.slidecraft`, and `appstreamcli validate` on the metainfo.
 4. ~~Decide the update channel~~ (decided 2026-12-07: off, [decision 018](018-updater-off.md)).
-   Make the macOS bundle and DMG rename, and register
-   `application/vnd.offset54.slidecraft-archive+zip` for `.slidecraft` instead of
-   `application/x-slidecraft` ([decision 015](015-mimetype-vendor-tree.md)).
+   ~~Make the macOS bundle and DMG rename, and register the vendor mimetype~~ (in the patch since
+   2026-12-09). On macOS, also check the DMG window shows `SlideCraft.app` at its place.
 5. Then apply the patch on the work branch, run `CARGO_INCREMENTAL=0 cargo xtask ci`, and record the
    results here.
