@@ -1,0 +1,23 @@
+[package]
+name = "deckcraft-import"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Best-effort import of other apps' documents as slides: Figma .fig frames (craft-fig) and IDML pages (craft-idml)"
+
+[lints]
+workspace = true
+
+[features]
+# `.fig` and IDML documents built in code, for tests and the Phase 6 sample deck.
+fixtures = []
+
+[dependencies]
+deckcraft-model = { workspace = true }
+deckcraft-geom = { workspace = true }
+craft-fig = { workspace = true }
+craft-figma-rest = { workspace = true }
+craft-idml = { workspace = true }
+kurbo = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }

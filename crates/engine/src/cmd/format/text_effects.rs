@@ -50,7 +50,7 @@ pub(super) fn text_warp(s: &mut Session, p: &Value) -> Result<Value> {
         Some(_) => return Err(bad("format.textWarp", "`adj` must be an array of numbers")),
     };
     let stored = if clear { None } else { Some(preset.to_string()) };
-    format_body(s, &|b| {
+    format_body(s, p, &|b| {
         b.warp.clone_from(&stored);
         b.warp_adj.clone_from(&adj);
     })

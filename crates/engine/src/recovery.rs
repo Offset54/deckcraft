@@ -26,12 +26,15 @@ use crate::{DocState, EngineError, Result, Session};
 pub fn default_dir() -> Option<PathBuf> {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     if cfg!(target_os = "macos") {
-        return home.map(|h| h.join("Library/Application Support/DeckCraft/Recovery"));
+        return home.map(|h| h.join("Library/Application Support").join(deckcraft_model::brand::NAME).join("Recovery"));
     }
     if cfg!(target_os = "windows") {
-        return std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("DeckCraft").join("Recovery"));
+        return std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join(deckcraft_model::brand::NAME).join("Recovery"));
     }
-    std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| home.map(|h| h.join(".local/share"))).map(|d| d.join("deckcraft/recovery"))
+    std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| home.map(|h| h.join(".local/share")))
+        .map(|d| d.join(deckcraft_model::brand::UNIX_DIR).join("recovery"))
 }
 
 /// Uids and instance ids stay below 2^53 so they survive JSON numbers read as `f64`.
@@ -140,7 +143,13 @@ pub fn discard(dir: &Path, uid: u64) {
 /// Write entries for the unsaved presentations (and drop those of saved ones). Returns how many
 /// were written.
 pub fn save(s: &Session, dir: &Path) -> Result<usize> {
-    std::fs::create_dir_all(dir).map_err(|e| EngineError::Other(format!("{}: {e}", dir.display())))?;
+    // On Unix every folder made here is owner-only (`0o700`), like the entries in it: with the
+    // default mode other accounts could list them. A folder that already exists keeps its mode.
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(dir).map_err(|e| EngineError::Other(format!("{}: {e}", dir.display())))?;
     claim_dir(dir);
     let mut n = 0;
     for d in s.documents() {
@@ -362,6 +371,29 @@ mod tests {
         let v = s.execute("file.recovery.list", &json!({})).unwrap();
         assert_eq!(v.as_array().map(Vec::len), Some(1));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// On Unix the recovery folder is owner-only like its entries, and a folder that already
+    /// exists keeps its mode.
+    #[cfg(unix)]
+    #[test]
+    fn the_recovery_folder_is_owner_only() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        let base = temp("recovery-modes");
+        let mut s = Session::new();
+        s.execute("file.new", &json!({})).unwrap();
+        s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+        let new = base.join("recovery");
+        save(&s, &new).unwrap();
+        assert_eq!(mode(&new) & 0o077, 0, "the new recovery folder has group or other bits");
+        let picked = base.join("picked");
+        std::fs::create_dir_all(&picked).unwrap();
+        std::fs::set_permissions(&picked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let before = mode(&picked);
+        save(&s, &picked).unwrap();
+        assert_eq!(mode(&picked), before, "an existing folder keeps its mode");
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// A FIFO where an entry or its metadata belongs is skipped rather than read (that blocked

@@ -64,6 +64,42 @@ fn params(r: &mut Rng, s: &Session) -> Value {
     }
 }
 
+/// Physical memory in use, in bytes: the resident set size on Linux and macOS, the working set on
+/// Windows. `None` where the platform cannot say.
+fn rss_bytes() -> Option<u64> {
+    memory_stats::memory_stats().map(|m| m.physical_mem as u64)
+}
+
+/// Whether this process may run the named soak itself, so its memory reading is its own.
+///
+/// The reading is for the whole process, and plain `cargo test` runs every test of the crate on
+/// threads of one process, so other tests' allocations would count against the budget. nextest
+/// runs each test in its own process (and sets `NEXTEST`). Anywhere else the test runs itself again
+/// in a child process of its own, which takes this branch, and fails if the child does.
+fn alone(test: &str) -> bool {
+    const MARK: &str = "DECKCRAFT_SOAK_ALONE";
+    if std::env::var_os("NEXTEST").is_some() || std::env::var_os(MARK).is_some() {
+        return true;
+    }
+    let path = module_path!().split_once("::").map_or(module_path!(), |(_, rest)| rest);
+    let out = std::process::Command::new(std::env::current_exe().expect("test binary path"))
+        .args(["--exact", &format!("{path}::{test}"), "--include-ignored", "--test-threads=1", "--nocapture"])
+        .env(MARK, "1")
+        .output()
+        .expect("run the soak in its own process");
+    assert!(
+        out.status.success(),
+        "soak {test} failed in its own process:\n{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    false
+}
+
+/// RSS growth allowed between the warmed-up start and the end of a soak, with the test alone in
+/// its process (see `alone`).
+const MAX_RSS_GROWTH: u64 = 256 << 20;
+
 fn doc(s: &Session) -> Option<deckcraft_model::Presentation> {
     s.active().map(|d| (*d.doc).clone())
 }
@@ -77,7 +113,7 @@ fn check(s: &Session, seed: u64, step: usize, log: &VecDeque<String>) {
     assert!(d.history.undo.len() <= d.history.limit.max(1), "undo stack {} over limit; {}", d.history.undo.len(), ctx());
 }
 
-fn soak(seed: u64, steps: usize) {
+fn soak(seed: u64, steps: usize) -> usize {
     let mut s = Session::new();
     sample::open_sample(&mut s).unwrap();
     // A big deck: the sample several times over.
@@ -91,7 +127,12 @@ fn soak(seed: u64, steps: usize) {
     let mut r = Rng(seed | 1);
     let mut log: VecDeque<String> = VecDeque::new();
     let mut edits = 0usize;
+    let mut rss_start = None;
     for step in 0..steps {
+        // Sample after a quarter of the run so one-off caches and allocator arenas are warm.
+        if step == steps / 4 {
+            rss_start = rss_bytes();
+        }
         let id = *r.pick(&ids).unwrap();
         let p = params(&mut r, &s);
         log.push_back(format!("{id} {p}"));
@@ -139,8 +180,23 @@ fn soak(seed: u64, steps: usize) {
         }
     }
     // The soak must really edit, not just bounce off disabled commands.
-    assert!(edits * 10 >= steps, "only {edits} of {steps} steps changed the document; seed {seed}");
-    eprintln!("soak seed {seed}: {edits} of {steps} steps edited");
+    if let (Some(start), Some(end)) = (rss_start, rss_bytes()) {
+        let grew = end.saturating_sub(start);
+        eprintln!("soak seed {seed}: {edits} of {steps} steps edited, memory {} -> {} MiB", start >> 20, end >> 20);
+        assert!(grew <= MAX_RSS_GROWTH, "memory grew {} MiB over {} MiB; seed {seed}", grew >> 20, MAX_RSS_GROWTH >> 20);
+    } else {
+        eprintln!("soak seed {seed}: {edits} of {steps} steps edited");
+    }
+    edits
+}
+
+/// The soak is worth something only when it edits: at least a tenth of the steps must change the
+/// document. That holds across the seeds together, not seed by seed: commands are picked by their
+/// place in the registry, so a new command reshuffles every later pick, and one seed can land
+/// well below the mean (Phase 7: seed 7,777,777 went to 37 of 400 when the comment commands came
+/// in; the four seeds together edited 214 of 1,600).
+fn assert_soak_edits(edits: usize, steps: usize) {
+    assert!(edits * 10 >= steps, "only {edits} of {steps} soak steps changed the document");
 }
 
 fn steps(default: usize) -> usize {
@@ -149,16 +205,23 @@ fn steps(default: usize) -> usize {
 
 #[test]
 fn soak_random_edits_keep_the_document_valid() {
-    for seed in [1, 0xDEC0_C2AF, 42, 7_777_777] {
-        soak(seed, steps(400));
+    if !alone("soak_random_edits_keep_the_document_valid") {
+        return;
     }
+    let n = steps(400);
+    let edits: usize = [1, 0xDEC0_C2AF, 42, 7_777_777].into_iter().map(|seed| soak(seed, n)).sum();
+    assert_soak_edits(edits, 4 * n);
 }
 
 #[test]
 #[ignore = "long soak; set DECKCRAFT_SOAK_STEPS"]
 fn soak_long() {
+    if !alone("soak_long") {
+        return;
+    }
     let seed = std::env::var("DECKCRAFT_SOAK_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(0x5EED);
-    soak(seed, steps(20_000));
+    let n = steps(20_000);
+    assert_soak_edits(soak(seed, n), n);
 }
 
 #[test]

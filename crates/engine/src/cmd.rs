@@ -4,8 +4,13 @@ pub mod animation;
 pub mod arrange;
 pub mod artistic;
 pub mod background;
+pub mod boolean;
+pub mod canvas;
+pub mod color_p3;
+pub mod components;
 pub mod compress;
 pub mod design;
+pub mod design_styles;
 pub mod edit;
 pub mod file;
 pub mod find;
@@ -13,10 +18,13 @@ pub mod format;
 pub mod ideas;
 pub mod insert;
 pub mod inspect;
+pub mod interactive;
+pub mod library;
 pub mod media;
 pub mod merge;
 pub mod picture_style;
 pub mod points;
+pub mod presenting;
 pub mod recolor;
 pub mod reuse;
 pub mod review;
@@ -27,8 +35,12 @@ pub mod slide;
 pub mod smartart;
 pub mod table;
 pub mod text;
+pub mod text_style;
+pub mod text_thread;
 pub mod three_d;
 pub mod transition;
+pub mod variables;
+pub mod vector;
 pub mod zoom;
 
 use deckcraft_geom::Xfrm;
@@ -174,13 +186,25 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(recolor::specs());
         v.extend(arrange::specs());
         v.extend(selection::specs());
+        v.extend(canvas::specs());
+        v.extend(color_p3::specs());
         v.extend(merge::specs());
+        v.extend(boolean::specs());
+        v.extend(vector::specs());
         v.extend(points::specs());
         v.extend(text::specs());
         v.extend(format::specs());
+        v.extend(text_style::specs());
+        v.extend(text_thread::specs());
         v.extend(design::specs());
+        v.extend(variables::specs());
+        v.extend(design_styles::specs());
+        v.extend(components::specs());
+        v.extend(library::specs());
         v.extend(ideas::specs());
         v.extend(transition::specs());
+        v.extend(presenting::specs());
+        v.extend(interactive::specs());
         v.extend(animation::specs());
         v.extend(table::specs());
         v.extend(find::specs());
@@ -190,6 +214,8 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(artistic::specs());
         v.extend(zoom::specs());
         v.extend(compress::specs());
+        v.extend(crate::plugins::specs());
+        v.extend(crate::imagegen::specs());
         v
     })
 }
@@ -297,6 +323,16 @@ pub fn parse_params(doc: &str) -> std::result::Result<Vec<Param<'_>>, String> {
 /// growing would duplicate ids (#407).
 pub(crate) const NO_ID_SPACE: &str = "the presentation has used every object id and can hold no more";
 
+/// A style command whose keys are all optional is refused when it is given none of them, rather
+/// than answering `changed` for a call that sets nothing.
+pub(crate) fn require_any(p: &Value, cmd: &str, keys: &[&str]) -> Result<()> {
+    if keys.iter().any(|k| p.get(*k).is_some_and(|v| !v.is_null())) {
+        return Ok(());
+    }
+    let (last, rest) = keys.split_last().map_or(("", &[][..]), |(l, r)| (*l, r));
+    Err(bad(cmd, format!("`{cmd}` was given nothing to set: pass {} or {last}", rest.join(", "))))
+}
+
 pub(crate) fn bad(cmd: &str, msg: impl Into<String>) -> EngineError {
     EngineError::BadParams { cmd: cmd.into(), msg: msg.into() }
 }
@@ -375,13 +411,19 @@ pub(crate) fn ok() -> Result<Value> {
     Ok(Value::Null)
 }
 
-/// Parse a colour param: `"#RRGGBB"`, `"accent1"`…, or `{"scheme":"accent2","lumMod":75000}`.
+/// Parse a colour param: `"#RRGGBB"`, `"accent1"`…, `{"scheme":"accent2","lumMod":75000}`, or a
+/// colour variable `{"variable": id}`.
 /// A preset or system colour keeps its base: `{"preset":"red"}`,
-/// `{"system":"windowText","last":"#000000"}`.
+/// `{"system":"windowText","last":"#000000"}`. `"mods"` lists transforms in order:
+/// `{"preset":"red","mods":[{"op":"inv"},{"op":"inv"}]}`. A list longer than [`MAX_COLOR_MODS`]
+/// makes the color invalid.
 pub(crate) fn color_param(p: &Value, key: &str) -> Option<deckcraft_model::ColorRef> {
     let v = p.get(key)?;
     color_value(v)
 }
+
+/// Most transforms a color param's `"mods"` list may hold.
+pub(crate) const MAX_COLOR_MODS: usize = 256;
 
 pub(crate) fn color_value(v: &Value) -> Option<deckcraft_model::ColorRef> {
     use deckcraft_model::ColorRef;
@@ -403,6 +445,10 @@ pub(crate) fn color_value(v: &Value) -> Option<deckcraft_model::ColorRef> {
                     return None;
                 }
                 ColorRef { base: deckcraft_model::ColorBase::Preset { name: name.to_string() }, mods: vec![] }
+            } else if let Some(id) = o.get("variable").and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok()) {
+                // A colour variable (SlideCraft): resolved when drawn; `last` is refreshed before
+                // export.
+                deckcraft_model::variables::var_color(id, deckcraft_color::Rgba::BLACK)
             } else if let Some(name) = o.get("system").and_then(Value::as_str) {
                 if !deckcraft_color::is_system_name(name) {
                     return None;
@@ -413,8 +459,22 @@ pub(crate) fn color_value(v: &Value) -> Option<deckcraft_model::ColorRef> {
                 ColorRef::rgb(deckcraft_color::Rgba::from_hex(o.get("rgb").and_then(Value::as_str)?)?)
             };
             for (k, val) in o {
-                if let Some(t) = deckcraft_color::ColorTransform::from_xml(k, val.as_i64().and_then(|x| i32::try_from(x).ok())) {
-                    c.mods.push(t);
+                let n = val.as_i64().and_then(|x| i32::try_from(x).ok());
+                if let Some(t) = deckcraft_color::ColorTransform::from_xml(k, n) {
+                    // A value-bearing transform without a usable integer is skipped, not zeroed.
+                    if n.is_some() || t.value().is_none() {
+                        c.mods.push(t);
+                    }
+                }
+            }
+            // `mods` lists transforms in order, repeats included: `[{"op":"inv"},{"op":"lumMod","val":50000}]`.
+            if let Some(list) = o.get("mods") {
+                let list = list.as_array()?;
+                if list.len() > MAX_COLOR_MODS {
+                    return None;
+                }
+                for m in list {
+                    c.mods.push(<deckcraft_color::ColorTransform as serde::Deserialize>::deserialize(m).ok()?);
                 }
             }
             Some(c)
@@ -433,6 +493,15 @@ pub(crate) fn shape_of(s: &Session, id: ShapeId) -> Result<deckcraft_model::Shap
 pub fn xfrm_of(doc: &deckcraft_model::Presentation, sel: &crate::Selection, shape: &deckcraft_model::Shape) -> Xfrm {
     let mut x = shape.xfrm.unwrap_or_else(|| ctx_xfrm(doc, sel, shape));
     if let deckcraft_model::ShapeKind::Table(t) = &shape.kind {
+        // A loaded table may not be normalized yet: measure the bounded grid an edit will
+        // leave, not every cell the file stored.
+        let normalized;
+        let t = if t.is_normalized() {
+            t
+        } else {
+            normalized = t.normalized();
+            &normalized
+        };
         let drawn: f64 = table_drawn_heights(doc, sel, t).iter().sum();
         if drawn.is_finite() && drawn > x.h {
             x.h = drawn;
@@ -538,6 +607,10 @@ pub(crate) fn current_names(doc: &deckcraft_model::Presentation, sel: &crate::Se
 /// A name ending in `?` is optional. Text after `→` is the result, not an input.
 pub fn needs_arguments(params: &str) -> bool {
     let input = params.split('→').next().unwrap_or(params);
+    // Every key optional, but the command refuses a call that gives none of them.
+    if input.contains("(at least one key)") {
+        return true;
+    }
     let Some(start) = input.find('{') else { return false };
     let inside = input.get(start + 1..).unwrap_or("");
     let inside = inside.split('}').next().unwrap_or(inside);
@@ -607,50 +680,142 @@ fn param_optional(alt: &str) -> Option<bool> {
 
 /// Base64 (standard alphabet) for binary payloads in JSON params and results.
 pub fn base64_encode(data: &[u8]) -> String {
-    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
-    for chunk in data.chunks(3) {
-        let b = [chunk.first().copied().unwrap_or(0), chunk.get(1).copied().unwrap_or(0), chunk.get(2).copied().unwrap_or(0)];
-        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
-        for (i, shift) in [18, 12, 6, 0].iter().enumerate() {
-            if i <= chunk.len() {
-                out.push(A.get(((n >> shift) & 63) as usize).copied().unwrap_or(b'A') as char);
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
+    craft_mime::base64::STANDARD.encode(data)
 }
 
 pub fn base64_decode(s: &str) -> Option<Vec<u8>> {
     let s = s.split_once("base64,").map(|(_, b)| b).unwrap_or(s);
-    let mut out = Vec::with_capacity(s.len() / 4 * 3);
-    let mut acc = 0u32;
-    let mut bits = 0;
+    // Preserve the command transport's admission rules before the shared legacy decoder:
+    // padding ends the payload and one trailing symbol cannot encode a byte.
+    let (mut symbols_mod_four, mut padded) = (0u8, false);
     for c in s.bytes() {
-        let v = match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'+' | b'-' => 62,
-            b'/' | b'_' => 63,
-            b'=' | b'\n' | b'\r' | b' ' => continue,
+        match c {
+            b'=' => padded = true,
+            b'\n' | b'\r' | b' ' => {}
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'+' | b'-' | b'/' | b'_' if !padded => {
+                symbols_mod_four = (symbols_mod_four + 1) % 4;
+            }
             _ => return None,
-        } as u32;
-        acc = (acc << 6) | v;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push(((acc >> bits) & 0xff) as u8);
         }
     }
-    Some(out)
+    if symbols_mod_four == 1 {
+        return None;
+    }
+    craft_mime::base64_compat::decode(s).ok()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Frozen pre-cutover implementation (Brandon Thomas, with Mex's padding/tail fixes).
+    fn previous_base64_decode(s: &str) -> Option<Vec<u8>> {
+        let s = s.split_once("base64,").map(|(_, b)| b).unwrap_or(s);
+        let mut out = Vec::with_capacity(s.len() / 4 * 3);
+        let mut acc = 0u32;
+        let mut bits = 0;
+        let mut padded = false;
+        for c in s.bytes() {
+            let v = match c {
+                b'A'..=b'Z' => c - b'A',
+                b'a'..=b'z' => c - b'a' + 26,
+                b'0'..=b'9' => c - b'0' + 52,
+                b'+' | b'-' => 62,
+                b'/' | b'_' => 63,
+                b'=' => {
+                    padded = true;
+                    continue;
+                }
+                b'\n' | b'\r' | b' ' => continue,
+                _ => return None,
+            } as u32;
+            // Padding ends the payload; no further data may be decoded.
+            if padded {
+                return None;
+            }
+            acc = (acc << 6) | v;
+            bits += 6;
+            if bits >= 8 {
+                bits -= 8;
+                out.push(((acc >> bits) & 0xff) as u8);
+            }
+        }
+        // A trailing lone Base64 character cannot encode another byte.
+        (bits != 6).then_some(out)
+    }
+
+    #[test]
+    fn shared_decoder_preserves_command_transport_admission() {
+        for text in ["", "=", "Zg== \r\n==", "Zg==A", "A", "AAAAA", "AB", "+_8=", "Z=m9v", "Zm9v\t", "Zm9v!", "data:text/plain;base64,Zm9v"] {
+            assert_eq!(base64_decode(text), previous_base64_decode(text), "{text:?}");
+        }
+        let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/-_= \r\n!\t";
+        let mut seed = 0x1234_5678u32;
+        for n in 0..50_000 {
+            let mut text = String::new();
+            for _ in 0..n % 65 {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                text.push(char::from(alphabet[(seed as usize) % alphabet.len()]));
+            }
+            assert_eq!(base64_decode(&text), previous_base64_decode(&text), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn shared_encoder_preserves_rfc4648_and_all_byte_remainders() {
+        for (input, expected) in
+            [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v"), ("foob", "Zm9vYg=="), ("fooba", "Zm9vYmE="), ("foobar", "Zm9vYmFy")]
+        {
+            assert_eq!(base64_encode(input.as_bytes()), expected);
+        }
+        // The decoder accepts both alphabets, so pin the standard one explicitly.
+        assert_eq!(base64_encode(&[0xfb, 0xff]), "+/8=");
+        let all: Vec<u8> = (0..=255).cycle().take(513).collect();
+        for len in 0..=all.len() {
+            let encoded = base64_encode(&all[..len]);
+            assert_eq!(encoded.len(), len.div_ceil(3) * 4);
+            assert_eq!(encoded.bytes().rev().take_while(|b| *b == b'=').count(), (3 - len % 3) % 3);
+            assert_eq!(base64_decode(&encoded).as_deref(), Some(&all[..len]));
+        }
+    }
+
+    #[test]
+    fn base64_rejects_a_single_character_tail() {
+        for (encoded, decoded) in [
+            ("", b"".as_slice()),
+            ("Zg==", b"f"),
+            ("Zg", b"f"),
+            ("Zm8=", b"fo"),
+            ("Zm8", b"fo"),
+            (" Zm9v \r\n", b"foo"),
+            ("data:text/plain;base64,Zm9v", b"foo"),
+            ("+/8=", &[0xfb, 0xff]),
+            ("-_8=", &[0xfb, 0xff]),
+        ] {
+            assert_eq!(base64_decode(encoded).as_deref(), Some(decoded), "{encoded:?}");
+        }
+        for encoded in ["A", "AAAAA", "Zm9vZ", " Zm9vZ \r\n", "data:text/plain;base64,Z"] {
+            assert!(base64_decode(encoded).is_none(), "{encoded:?}");
+        }
+    }
+
+    #[test]
+    fn base64_rejects_data_after_padding() {
+        assert_eq!(base64_decode("Zg== \r\n=="), Some(b"f".to_vec()));
+        for encoded in ["Zg==A", "Zg== Zm8=", "Zm8=A", "=Zg", "Zg==\r\nA", "data:text/plain;base64,Zg==A"] {
+            assert!(base64_decode(encoded).is_none(), "{encoded:?}");
+        }
+    }
+
+    #[test]
+    fn a_non_integer_colour_transform_is_skipped_not_zeroed() {
+        for bad in [serde_json::json!("75000"), serde_json::json!(75000.0), serde_json::json!(0.75), serde_json::json!(3_000_000_000i64)] {
+            let c = color_value(&serde_json::json!({"scheme": "accent1", "lumMod": bad})).unwrap();
+            assert!(c.mods.is_empty(), "{bad}: {:?}", c.mods);
+        }
+        let c = color_value(&serde_json::json!({"scheme": "accent1", "lumMod": 75000})).unwrap();
+        assert_eq!(c.mods, vec![deckcraft_color::ColorTransform::LumMod(75000)]);
+    }
 
     #[test]
     fn the_palette_skips_a_command_that_needs_a_value() {
@@ -661,6 +826,7 @@ mod tests {
         assert!(needs_arguments("{axis: horizontal|vertical, ids?}"));
         assert!(needs_arguments("{percent}"));
         assert!(!needs_arguments("{}"));
+        assert!(needs_arguments("{left?: pt, top?: pt} (at least one key)"));
         assert!(!needs_arguments("{on?: bool}"));
         assert!(!needs_arguments("{theme?: name, size?: [w,h] pt, blank?: bool}"));
         assert!(!needs_arguments("{uid?: one entry, else all}"));
@@ -692,5 +858,40 @@ mod tests {
             assert!(color_value(&json!({"preset": name})).is_some(), "{name}");
         }
         assert!(color_value(&json!({"system": "3dDkShadow", "last": "#000000"})).is_some());
+        let listed = color_value(&json!({"preset": "red", "mods": [{"op": "inv"}, {"op": "lumOff", "val": 20_000}, {"op": "inv"}]}));
+        let mods = vec![ColorTransform::Inv, ColorTransform::LumOff(20_000), ColorTransform::Inv];
+        assert_eq!(listed, Some(ColorRef { base: ColorBase::Preset { name: "red".into() }, mods }));
+        assert_eq!(color_value(&json!({"preset": "red", "mods": [{"op": "notATransform"}]})), None);
+    }
+
+    #[test]
+    fn color_mods_lists_follow_keyed_transforms() {
+        use deckcraft_color::{ColorTransform, SchemeSlot};
+        use deckcraft_model::{ColorBase, ColorRef};
+        use serde_json::json;
+        let red = ColorRef { base: ColorBase::Preset { name: "red".into() }, mods: vec![] };
+        assert_eq!(color_value(&json!({"preset": "red", "mods": []})), Some(red.clone()), "an empty list adds no transforms");
+        let two = color_value(&json!({"preset": "red", "mods": [{"op": "lumMod", "val": 75_000}, {"op": "lumOff", "val": 10_000}]}));
+        assert_eq!(two, Some(red.with(ColorTransform::LumMod(75_000)).with(ColorTransform::LumOff(10_000))));
+        // The keyed `lumMod` comes first, then the list in order.
+        let both =
+            color_value(&json!({"scheme": "accent2", "lumMod": 75_000, "mods": [{"op": "lumOff", "val": 10_000}, {"op": "lumMod", "val": 50_000}]}));
+        let want = ColorRef::scheme(SchemeSlot::Accent2)
+            .with(ColorTransform::LumMod(75_000))
+            .with(ColorTransform::LumOff(10_000))
+            .with(ColorTransform::LumMod(50_000));
+        assert_eq!(both, Some(want));
+        // An unknown op anywhere in the list, or a `mods` value that is not a list, makes the color invalid.
+        assert_eq!(color_value(&json!({"scheme": "accent2", "lumMod": 75_000, "mods": [{"op": "lumOff", "val": 10_000}, {"op": "sparkle"}]})), None);
+        assert_eq!(color_value(&json!({"preset": "red", "mods": {"op": "inv"}})), None);
+    }
+
+    #[test]
+    fn color_mods_lists_longer_than_the_cap_are_invalid() {
+        use deckcraft_color::ColorTransform;
+        use serde_json::json;
+        let at_cap = color_value(&json!({"preset": "red", "mods": vec![json!({"op": "inv"}); MAX_COLOR_MODS]}));
+        assert_eq!(at_cap.map(|c| c.mods), Some(vec![ColorTransform::Inv; MAX_COLOR_MODS]));
+        assert_eq!(color_value(&json!({"preset": "red", "mods": vec![json!({"op": "inv"}); MAX_COLOR_MODS + 1]})), None);
     }
 }

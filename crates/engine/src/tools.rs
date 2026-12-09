@@ -12,11 +12,13 @@ use crate::cmd::{self, xfrm_of};
 use crate::{HistoryEntry, Result, Session, TextSel};
 
 mod click;
+pub(crate) mod crop;
 mod drag;
 mod geometry;
 mod hit;
 mod pointer;
 
+pub use crop::{CROP_PAN, crop_drag, crop_picture_corners};
 pub(crate) use drag::MAX_GESTURE_POINTS;
 pub use hit::{line_xfrm, resize_box, table_rows, text_pos};
 
@@ -83,6 +85,11 @@ pub enum ToolKind {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum Hit {
+    /// A crop frame handle, or CROP_PAN for moving the picture inside it.
+    Crop {
+        id: ShapeId,
+        handle: u8,
+    },
     /// Resize handle 0..8: NW, N, NE, E, SE, S, SW, W.
     Resize {
         id: ShapeId,
@@ -141,6 +148,13 @@ pub enum Hit {
 
 #[derive(Clone, Debug)]
 enum Drag {
+    Crop {
+        id: ShapeId,
+        handle: u8,
+        orig: Xfrm,
+        crop: [f64; 4],
+        start: Point,
+    },
     Move {
         ids: Vec<ShapeId>,
         start: Point,
@@ -195,10 +209,6 @@ enum Drag {
     Marquee {
         start: Point,
         add: bool,
-    },
-    /// Dragging drawing guide `index`.
-    Guide {
-        index: usize,
     },
     Create {
         start: Point,
@@ -265,6 +275,9 @@ pub struct ToolState {
     pub marquee: Option<Rect>,
     pub preview: Option<Xfrm>,
     pub guides: Vec<Guide>,
+    /// Distances shown while Alt is held over the canvas: from the selection to the object under
+    /// the pointer, or to the slide's edges (SlideCraft).
+    pub measures: Vec<crate::cmd::canvas::Gap>,
     pub hover: Option<Hit>,
     pub ink_preview: Vec<(f64, f64, f32)>,
     /// Connection sites to show (slide coordinates) while drawing or dragging a line end, and the
@@ -276,8 +289,13 @@ pub struct ToolState {
     pub path_preview: Vec<Point>,
     pub path_smooth: bool,
     pub path_closing: bool,
+    /// The selected picture whose crop handles are visible.
+    pub crop: Option<ShapeId>,
     /// Whether the last freeform press added a vertex (it adds none at the point cap).
     pub press_added_vertex: bool,
+    /// A smaller cap for tests that exercise freeform presses.
+    #[cfg(test)]
+    pub(crate) freeform_press_point_cap: Option<usize>,
     /// The shape in Edit Points: its vertices are handles instead of the box's.
     pub edit_points: Option<ShapeId>,
     /// The vertex (path, index) whose control handles show in Edit Points.
@@ -289,12 +307,8 @@ pub struct ToolState {
     pub edit_segment_t: Option<f64>,
     /// The point type last chosen for a vertex (shape, path, index, type): handle drags follow it.
     pub vertex_kind: Option<(ShapeId, usize, usize, String)>,
-    /// Drawing guides are shown (View › Guides): they can be dragged and shapes snap to them.
+    /// Drawing guides are shown (View › Guides): shapes snap to them.
     pub guides_visible: bool,
-    /// The guide being dragged and where it is now (slide points); `None` once dropped.
-    pub guide_drag: Option<(usize, f64)>,
-    /// The drawing guide under the pointer, for the cursor.
-    pub guide_hover: Option<usize>,
     /// Pressure from the pointer event being handled, if the device reported one.
     pressure: Option<f32>,
 }
@@ -317,6 +331,15 @@ impl ToolState {
     /// A freeform path is being drawn (Enter/Escape/double-click finish it).
     pub fn drawing_freeform(&self) -> bool {
         matches!(self.drag, Some(Drag::Freeform { .. }))
+    }
+
+    /// Most vertices freeform presses place: [`MAX_GESTURE_POINTS`], or a smaller cap a test sets.
+    pub(crate) fn press_point_cap(&self) -> usize {
+        #[cfg(test)]
+        if let Some(cap) = self.freeform_press_point_cap {
+            return cap;
+        }
+        MAX_GESTURE_POINTS
     }
 }
 

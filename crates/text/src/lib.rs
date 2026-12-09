@@ -34,22 +34,25 @@ use deckcraft_model::text::{Align, Anchor, AutoFit, BodyProps, Bullet, Caps, Par
 use deckcraft_model::{Fill, Shape};
 use unicode_segmentation::UnicodeSegmentation;
 
-mod autonum;
 mod breaking;
+mod compose;
 mod layout;
 mod run;
 mod shape;
 mod style;
 mod symbol;
 
-pub use autonum::autonum;
-#[cfg(test)]
-use autonum::chinese_num;
 #[cfg(test)]
 use breaking::{LINE_PITCH, break_opportunities, measure_str};
+pub use craft::text::lists::autonum;
 #[cfg(test)]
 pub(crate) use layout::LAYOUT_PASSES;
 pub use layout::layout;
+
+/// Width of `s` shaped alone in `face` at `size` points (kerning and shaping included).
+pub fn text_width(face: &FontFace, size: f64, s: &str) -> f64 {
+    breaking::measure_str(face, size, s).0
+}
 #[cfg(test)]
 use layout::layout_scaled;
 pub use run::{Dash, Deco, DecoLine, GlyphRun, RunEffects, TextShadow, UPRIGHT_CENTRE};
@@ -550,5 +553,7 @@ pub fn fit_width(ctx: &Ctx, shape: &Shape, body: &TextBody, rect: Rect, fields: 
     w + bp.inset_l.unwrap_or(7.2) + bp.inset_r.unwrap_or(7.2) + 1.0
 }
 
+#[cfg(test)]
+mod compose_tests;
 #[cfg(test)]
 mod tests;

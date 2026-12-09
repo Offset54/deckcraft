@@ -9,11 +9,13 @@ description = "DeckCraft text layout: runs to shaped glyph lines with bullets, i
 workspace = true
 
 [dependencies]
+craft = { workspace = true, features = ["text"] }
 deckcraft-model = { workspace = true }
 deckcraft-geom = { workspace = true }
 deckcraft-color = { workspace = true }
 deckcraft-fonts = { workspace = true }
 unicode-linebreak = { workspace = true }
+craft-text = { workspace = true }
 unicode-segmentation = { workspace = true }
 unicode-bidi = { workspace = true }
 # Unconditional: `is_valid`/`weekday` use chrono on every target, including wasm32.

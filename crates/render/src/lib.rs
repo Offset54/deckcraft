@@ -17,6 +17,7 @@ mod light;
 
 mod compound;
 mod extent;
+pub mod golden;
 mod images;
 mod metafile;
 mod morph_path;
@@ -29,6 +30,7 @@ mod placed;
 mod radar;
 mod ramp;
 mod table;
+pub mod thread;
 mod transition;
 mod warp;
 
@@ -48,7 +50,7 @@ use kurbo::{Affine, BezPath, PathEl, Point, Rect, Shape as _, Vec2};
 use vello_common::filter_effects::{EdgeMode, Filter, FilterPrimitive};
 use vello_cpu::{RenderContext, Resources, peniko};
 
-pub use deckcraft_anim::{transition_frame, transition_layers, uses_slide_parts};
+pub use deckcraft_anim::{is_shape_transition, shape_frame, transition_frame, transition_layers, uses_slide_parts};
 pub use extent::{Region, TILE, layout_extent, pasteboard_region, slide_extent};
 pub use images::{decode as decode_image, gif_frame};
 pub use morph_path::PathMorph;
@@ -96,6 +98,9 @@ mod tests_wild;
 
 #[cfg(test)]
 mod tests_effect_holes;
+
+#[cfg(test)]
+mod tests_placed_group;
 
 #[cfg(test)]
 mod mt_tests {

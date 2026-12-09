@@ -110,7 +110,11 @@ pub fn master_styles() -> (ListStyle, ListStyle, ListStyle) {
     let sizes = [28.0, 24.0, 20.0, 18.0, 18.0, 18.0, 18.0, 18.0, 18.0];
     for (i, sz) in sizes.iter().enumerate() {
         let margin = 18.0 + 36.0 * i as f64;
-        body.set(i as u8, level(*sz, margin, -18.0, if i == 0 { 10.0 } else { 5.0 }));
+        let mut lv = level(*sz, margin, -18.0, if i == 0 { 10.0 } else { 5.0 });
+        // New decks set body text with the paragraph composer (SlideCraft, decided 2026-11-23).
+        // Imported files keep their own masters, so their text lays out as before.
+        lv.para.composer = Some(crate::text::Composer::Paragraph);
+        body.set(i as u8, lv);
     }
     let mut other = ListStyle::default();
     for i in 0..9u8 {
@@ -241,6 +245,7 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
             kind,
             shapes,
             background: None,
+            baseline_grid: None,
             show_master_shapes: true,
             preserve: true,
             color_map: None,
@@ -469,6 +474,7 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
         theme,
         shapes: mshapes,
         background: Some(Background::Ref { idx: 1001, color: ColorRef::scheme(SchemeSlot::Bg1) }),
+        baseline_grid: None,
         title_style,
         body_style,
         other_style,
@@ -513,10 +519,13 @@ pub fn blank_presentation(size: Size, theme: Theme, title_slide: bool) -> Presen
         next_id: next.max(256),
         embedded_fonts: vec![],
         table_styles: vec![],
+        text_styles: vec![],
         tags: vec![],
         kept_parts: vec![],
         guides: vec![],
         raw_ext: None,
+        recent_colors: vec![],
+        design: None,
     };
     if title_slide {
         // A fresh deck starts at id 256 and this builds a handful of ids, so the slide always

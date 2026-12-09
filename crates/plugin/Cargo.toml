@@ -1,0 +1,19 @@
+[package]
+name = "deckcraft-plugin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "SlideCraft plugins: the plugin manifest and the WebAssembly sandbox plugins run in (a metered interpreter with fuel, memory and time limits, and no file system, network or clock)"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+# The interpreter and the text format; the browser build runs no plugins (src/sandbox.rs).
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+wasmi = { workspace = true }
+wat = { workspace = true }

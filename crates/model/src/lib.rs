@@ -8,17 +8,28 @@
 #![forbid(unsafe_code)]
 
 pub mod anim;
+pub mod autolayout;
 pub mod bidi;
+pub mod brand;
+pub mod canvas;
 pub mod chart;
+pub mod component;
 pub mod defaults;
+pub mod design_kit;
+pub mod design_styles;
 pub mod edit;
-pub mod numfmt;
+pub mod interactive;
+pub use craft_drawingml::numfmt;
+pub mod recent;
 pub mod resolve;
 pub mod style;
 pub mod table;
 pub mod text;
+pub mod text_style;
 pub mod theme;
 mod trendline;
+pub mod variables;
+pub mod vector;
 pub mod words;
 
 use std::sync::Arc;
@@ -254,6 +265,16 @@ pub struct MediaClip {
     pub height: u32,
 }
 
+impl MediaClip {
+    /// Whether the clip's frame (an audio icon, or a video's poster) stays out of the
+    /// show picture. `playing` is true while the voice exists and has not ended.
+    /// Audio with "Hide During Show" set stays hidden even while it plays; video with
+    /// "Hide While Not Playing" set shows its frame while it plays.
+    pub fn hidden_during_show(&self, playing: bool) -> bool {
+        self.hide_while_not_playing && (!self.video || !playing)
+    }
+}
+
 /// One ink stroke (Draw tab): points in slide coordinates with pressure (`0..=1`,
 /// where `1` is [`InkStroke::width`]).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -361,6 +382,81 @@ pub struct Shape {
     /// On a SmartArt group: the diagram's text outline, from which its shapes are regenerated.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub diagram: Option<Diagram>,
+    /// Threaded text (SlideCraft): the box on the same slide that the text this box cannot hold
+    /// continues in. The first box of a thread holds the whole text; the others show what flows
+    /// into them (`deckcraft_render::thread`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thread_next: Option<ShapeId>,
+    /// Text wrap (SlideCraft): text in other boxes on the slide keeps clear of this shape's
+    /// bounding box by `margin` points.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_wrap: Option<TextWrap>,
+    /// On a group: it is a frame (SlideCraft, `canvas::Frame`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frame: Option<canvas::Frame>,
+    /// On a frame: auto layout of its members (SlideCraft).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_layout: Option<canvas::AutoLayout>,
+    /// On a frame's member: how it follows the frame when the frame is resized (SlideCraft).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub constraints: Option<canvas::Constraints>,
+    /// On an auto layout frame's member: how it sizes and where it goes (SlideCraft).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout_child: Option<canvas::ChildLayout>,
+    /// On a group: it draws as one shape, its members combined by this operation; its `geom`
+    /// is the result (SlideCraft editable boolean).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub boolean: Option<canvas::BoolOp>,
+    /// A vector network this shape's `geom` is drawn from (SlideCraft, `vector`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vector: Option<vector::VectorNetwork>,
+    /// Display P3 originals of its fill and outline colours (SlideCraft, `canvas::P3Colors`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub p3: Option<canvas::P3Colors>,
+    /// Properties driven by number, string and boolean variables (SlideCraft, `variables`);
+    /// colours bind through `ColorBase::Var` instead.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bindings: Vec<variables::Binding>,
+    /// The paint, effect and grid styles it uses (SlideCraft, `design_styles`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub styles: Option<design_styles::StyleRefs>,
+    /// This frame is an instance of a component (SlideCraft, `component`); its members are the
+    /// component's content with the instance's properties and overrides.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub instance: Option<Box<component::Instance>>,
+    /// This frame is the main of component `id`: editing it updates the library and every
+    /// instance (SlideCraft, `component`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub main_of: Option<u32>,
+    /// Stable node id (SlideCraft, Smart Animate): the layer this shape was copied from when its
+    /// slide was duplicated, so the copy and its source are one layer across slides even though
+    /// every shape has its own deck-wide id. `None`: the shape is its own layer ([`Shape::node_id`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub node: Option<u32>,
+    /// This frame is a poll or an alignment scale (SlideCraft, `interactive`); its members are
+    /// made from it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interactive: Option<Box<interactive::Interactive>>,
+    /// How the show goes to the slide this shape's click action links to (a prototype link,
+    /// SlideCraft `interactive`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proto: Option<interactive::ProtoLink>,
+}
+
+/// How text in other boxes flows around a shape.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TextWrap {
+    /// Space kept between the shape's bounding box and the text, in points (0–200).
+    pub margin: f64,
+}
+
+impl TextWrap {
+    pub const MAX_MARGIN: f64 = 200.0;
+    /// The margin, made safe to use.
+    pub fn margin(&self) -> f64 {
+        if self.margin.is_finite() { self.margin.clamp(0.0, Self::MAX_MARGIN) } else { 0.0 }
+    }
 }
 
 /// A SmartArt diagram's data: its layout and its outline of nodes (the Text Pane).
@@ -436,6 +532,22 @@ impl Default for Shape {
             tags: vec![],
             raw_ext: None,
             diagram: None,
+            thread_next: None,
+            text_wrap: None,
+            frame: None,
+            auto_layout: None,
+            constraints: None,
+            layout_child: None,
+            boolean: None,
+            vector: None,
+            p3: None,
+            bindings: vec![],
+            styles: None,
+            instance: None,
+            main_of: None,
+            node: None,
+            interactive: None,
+            proto: None,
         }
     }
 }
@@ -454,6 +566,11 @@ impl Shape {
     }
     pub fn is_group(&self) -> bool {
         matches!(self.kind, ShapeKind::Group { .. })
+    }
+    /// The stable node id Smart Animate matches layers by: the layer this shape was copied from,
+    /// or the shape's own id.
+    pub fn node_id(&self) -> u32 {
+        self.node.unwrap_or(self.id.0)
     }
     pub fn children(&self) -> &[Shape] {
         match &self.kind {
@@ -610,6 +727,41 @@ pub struct Comment {
     pub replies: Vec<Comment>,
     /// The shape the comment is attached to.
     pub shape: Option<ShapeId>,
+    /// Where the pin sits in `shape`'s box, as fractions of its width and height (`[0, 0]` is the
+    /// top left corner, `[1, 0]` the top right). With a shape, the engine keeps `x`/`y` at this
+    /// point after every edit, so the pin follows its layer when it moves, resizes or rotates.
+    /// Absent on comments made before Phase 7 and on comments not attached to a shape.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<[f64; 2]>,
+}
+
+impl Comment {
+    /// Largest fraction stored in [`Comment::anchor`]: a pin may sit a little outside its layer
+    /// (beside a small icon, say), but not anywhere at all.
+    pub const MAX_ANCHOR: f64 = 4.0;
+}
+
+/// A slide-wide grid of baselines (points from the slide's top edge). Lines of paragraphs with
+/// `snapToGrid` move down onto the next grid line.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct BaselineGrid {
+    /// Distance between grid lines; 0 turns the grid off.
+    pub increment: f64,
+    /// Where the first grid line lies below the slide's top edge.
+    pub offset: f64,
+}
+
+impl BaselineGrid {
+    /// Smallest and largest increment honoured (anything else is off).
+    pub const MIN: f64 = 2.0;
+    pub const MAX: f64 = 400.0;
+
+    /// The grid as (increment, offset) when it is on.
+    pub fn active(&self) -> Option<(f64, f64)> {
+        let ok = self.increment.is_finite() && (Self::MIN..=Self::MAX).contains(&self.increment) && self.offset.is_finite();
+        ok.then_some((self.increment, self.offset.rem_euclid(self.increment)))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -620,12 +772,19 @@ pub struct Slide {
     pub name: String,
     pub shapes: Vec<Shape>,
     pub background: Option<Background>,
+    /// Baseline grid for paragraphs that snap to it (SlideCraft typography); a slide's grid
+    /// replaces its layout's, a layout's its master's, and one with no increment turns it off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub baseline_grid: Option<BaselineGrid>,
     pub hidden: bool,
     pub show_master_shapes: bool,
     pub transition: Option<Transition>,
     pub animations: Vec<Animation>,
     /// Speaker notes.
     pub notes: TextBody,
+    /// Whether the slide has an associated notes slide even if its text is empty.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_notes_slide: bool,
     pub comments: Vec<Comment>,
     /// `clrMapOvr`: a colour map replacing the layout's or master's (`bg1`→`dk1`…); None follows
     /// the layout.
@@ -637,6 +796,12 @@ pub struct Slide {
     /// Unmodelled XML kept for round-trip (custom data).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_ext: Option<String>,
+    /// Variable modes this slide uses instead of the deck's, as (collection, mode) (SlideCraft).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub modes: Vec<(u32, u32)>,
+    /// The grid style shown over the slide while editing (SlideCraft, `design_styles`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grid_style: Option<u32>,
 }
 
 impl Default for Slide {
@@ -647,15 +812,19 @@ impl Default for Slide {
             name: String::new(),
             shapes: vec![],
             background: None,
+            baseline_grid: None,
             hidden: false,
             show_master_shapes: true,
             transition: None,
             animations: vec![],
             notes: TextBody::default(),
+            has_notes_slide: false,
             comments: vec![],
             color_map: None,
             tags: vec![],
             raw_ext: None,
+            modes: vec![],
+            grid_style: None,
         }
     }
 }
@@ -742,6 +911,10 @@ pub struct Layout {
     pub kind: LayoutType,
     pub shapes: Vec<Shape>,
     pub background: Option<Background>,
+    /// Baseline grid for paragraphs that snap to it (SlideCraft typography); a slide's grid
+    /// replaces its layout's, a layout's its master's, and one with no increment turns it off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub baseline_grid: Option<BaselineGrid>,
     pub show_master_shapes: bool,
     pub preserve: bool,
     /// `clrMapOvr`: a colour map replacing the master's for this layout and the slides using it
@@ -776,6 +949,10 @@ pub struct Master {
     pub theme: Theme,
     pub shapes: Vec<Shape>,
     pub background: Option<Background>,
+    /// Baseline grid for paragraphs that snap to it (SlideCraft typography); a slide's grid
+    /// replaces its layout's, a layout's its master's, and one with no increment turns it off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub baseline_grid: Option<BaselineGrid>,
     pub title_style: text::ListStyle,
     pub body_style: text::ListStyle,
     pub other_style: text::ListStyle,
@@ -802,21 +979,26 @@ impl Master {
     /// The theme's colour scheme with `map` (a layout's or slide's override, or the master's own)
     /// applied.
     pub fn scheme_with(&self, map: &[(String, String)]) -> ColorScheme {
-        let mut s = self.theme.colors.clone();
-        if map.is_empty() {
-            return s;
-        }
-        let base = self.theme.colors.clone();
-        for (alias, slot) in [
-            (SchemeSlot::Bg1, SchemeSlot::Lt1),
-            (SchemeSlot::Tx1, SchemeSlot::Dk1),
-            (SchemeSlot::Bg2, SchemeSlot::Lt2),
-            (SchemeSlot::Tx2, SchemeSlot::Dk2),
-        ] {
-            s.set(slot, base.get(map_slot(map, alias)));
-        }
-        s
+        scheme_mapped(&self.theme.colors, map)
     }
+}
+
+/// `colors` with the colour map `map` applied (`bg1`… resolve to mapped colours).
+pub fn scheme_mapped(colors: &ColorScheme, map: &[(String, String)]) -> ColorScheme {
+    let mut s = colors.clone();
+    if map.is_empty() {
+        return s;
+    }
+    let base = colors.clone();
+    for (alias, slot) in [
+        (SchemeSlot::Bg1, SchemeSlot::Lt1),
+        (SchemeSlot::Tx1, SchemeSlot::Dk1),
+        (SchemeSlot::Bg2, SchemeSlot::Lt2),
+        (SchemeSlot::Tx2, SchemeSlot::Dk2),
+    ] {
+        s.set(slot, base.get(map_slot(map, alias)));
+    }
+    s
 }
 
 /// Resolve `bg1`/`tx1`/`bg2`/`tx2` through the colour map `map` (the default mapping when it has
@@ -867,6 +1049,15 @@ pub struct ShowSettings {
     pub pen_color: Rgba,
     pub laser_color: Rgba,
     pub show_media_controls: bool,
+    /// How long the talk should take, in seconds (SlideCraft): the presenter view paces the talk
+    /// against it, sharing it among slides without a rehearsed time.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_secs: Option<u32>,
+}
+
+impl ShowSettings {
+    /// Longest talk target: 24 hours.
+    pub const MAX_TARGET_SECS: u32 = 86_400;
 }
 
 impl Default for ShowSettings {
@@ -882,6 +1073,7 @@ impl Default for ShowSettings {
             pen_color: Rgba::rgb(0xFF, 0x00, 0x00),
             laser_color: Rgba::rgb(0xFF, 0x00, 0x00),
             show_media_controls: true,
+            target_secs: None,
         }
     }
 }
@@ -999,6 +1191,10 @@ pub struct Presentation {
     /// Table styles defined in the file (`ppt/tableStyles.xml`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub table_styles: Vec<table::TableStyleDef>,
+    /// Paragraph and character styles the deck defines or changes; the built-in ones
+    /// ([`text_style::builtin`]) apply where this has no entry of the same id.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "text_style::bounded_styles")]
+    pub text_styles: Vec<text_style::TextStyle>,
     /// Add-in tags (`p:custDataLst` → `ppt/tags/tagN.xml`): name/value pairs kept for round trip.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<(String, String)>,
@@ -1012,6 +1208,14 @@ pub struct Presentation {
     /// Unmodelled presentation-level XML kept for round-trip.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_ext: Option<String>,
+    /// Recent Colors: custom colours last picked in a colour menu, newest first, at most
+    /// [`recent::MAX_RECENT_COLORS`] (`p:clrMru` in presProps).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub recent_colors: Vec<Rgba>,
+    /// The deck's design system (SlideCraft Phase 4): variables with modes, styles, components.
+    /// Shared between undo steps; absent until used.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub design: Option<Arc<variables::DesignSystem>>,
 }
 
 /// A drawing guide: a vertical line at `pos` points from the slide's left edge, or a horizontal
@@ -1056,11 +1260,18 @@ impl Presentation {
         for md in &self.media {
             m = m.max(md.id.0);
         }
+        if let Some(d) = &self.design {
+            m = m.max(d.max_id());
+        }
         for extra in [self.notes_master.as_deref(), self.handout_master.as_deref()].into_iter().flatten() {
             m = m.max(extra.id.0);
             walk(&extra.shapes, &mut |sh, _| m = m.max(sh.id.0));
         }
         self.next_id = m;
+    }
+    /// The deck's design system, when it has one.
+    pub fn design_system(&self) -> Option<&variables::DesignSystem> {
+        self.design.as_deref()
     }
     pub fn slide_index(&self, id: SlideId) -> Option<usize> {
         self.slides.iter().position(|s| s.id == id)

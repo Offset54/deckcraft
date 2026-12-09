@@ -1117,6 +1117,213 @@ fn line_break_options_round_trip() {
 }
 
 #[test]
+fn slidecraft_typography_round_trips_in_a_paragraph_extension() {
+    use deckcraft_model::text::Composer;
+    let mut p = defaults::new_presentation(None);
+    let first = p.slides[0].id;
+    let s = p.slide_mut(first).expect("slide");
+    let t = s.shapes[0].text.insert(TextBody::from_text("composed\nsingle\nplain"));
+    t.paragraphs[0].props.composer = Some(Composer::Paragraph);
+    t.paragraphs[0].props.hyphenate = Some(true);
+    t.paragraphs[0].props.optical_margin = Some(false);
+    t.paragraphs[1].props.composer = Some(Composer::SingleLine);
+    let bytes = deckcraft_pptx::export(&p).expect("export");
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("zip");
+    let mut xml = String::new();
+    std::io::Read::read_to_string(&mut z.by_name("ppt/slides/slide1.xml").expect("slide"), &mut xml).expect("xml");
+    // The extension is the last child of a:pPr, as the schema orders it.
+    let ext = xml.find("<a:extLst><a:ext uri=\"{60126004-4CC5-4FBA-82AA-1248CB7A995C}\">").expect("extension written");
+    let close = xml[ext..].find("</a:pPr>").expect("inside a:pPr");
+    assert!(xml[ext..ext + close].ends_with("</a:extLst>"), "extLst ends a:pPr: {}", &xml[ext..ext + close]);
+    let q = round(&p);
+    let paras = &q.slides[0].shapes[0].text.as_ref().expect("text").paragraphs;
+    let got: Vec<_> = paras.iter().map(|x| (x.props.composer, x.props.hyphenate, x.props.optical_margin)).collect();
+    assert_eq!(got, vec![(Some(Composer::Paragraph), Some(true), Some(false)), (Some(Composer::SingleLine), None, None), (None, None, None)]);
+}
+
+#[test]
+fn text_styles_are_flattened_for_powerpoint_and_come_back_as_styles() {
+    use deckcraft_model::text::{Paragraph, Run, RunProps};
+    use deckcraft_model::text_style::TextStyle;
+    let mut p = defaults::new_presentation(None);
+    p.text_styles = vec![
+        TextStyle {
+            id: "body".into(),
+            name: "Body".into(),
+            run: RunProps { size: Some(23.0), font: Some("+mn-lt".into()), ..Default::default() },
+            ..Default::default()
+        },
+        TextStyle {
+            id: "lead".into(),
+            name: "Lead".into(),
+            based_on: Some("body".into()),
+            run: RunProps { italic: Some(true), ..Default::default() },
+            ..Default::default()
+        },
+    ];
+    let first = p.slides[0].id;
+    let s = p.slide_mut(first).expect("slide");
+    let t = s.shapes[0].text.insert(TextBody::from_text("x"));
+    t.paragraphs = vec![
+        Paragraph {
+            props: deckcraft_model::text::ParaProps { style: Some("lead".into()), ..Default::default() },
+            runs: vec![
+                Run::with("styled ", RunProps::default()),
+                Run::with("accent", RunProps { style: Some("accent".into()), bold: Some(false), ..Default::default() }),
+            ],
+            ..Default::default()
+        },
+        Paragraph { runs: vec![Run::with("plain", RunProps::default())], ..Default::default() },
+    ];
+    let original = t.paragraphs.clone();
+    let bytes = deckcraft_pptx::export(&p).expect("export");
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("zip");
+    let mut xml = String::new();
+    std::io::Read::read_to_string(&mut z.by_name("ppt/slides/slide1.xml").expect("slide"), &mut xml).expect("xml");
+    // PowerPoint sees the styles' formatting on the runs.
+    assert!(xml.contains(r#"sz="2300""#) && xml.contains(r#"i="1""#), "flattened size and italic: {xml}");
+    assert!(xml.contains(r#"<sc:typography xmlns:sc="https://github.com/Offset54/deckcraft/ns/slidecraft/2026/main" style="lead"/>"#), "{xml}");
+    assert!(xml.contains(r#"<sc:run xmlns:sc="https://github.com/Offset54/deckcraft/ns/slidecraft/2026/main" style="accent"/>"#), "{xml}");
+    let q = round(&p);
+    assert_eq!(q.text_styles, p.text_styles);
+    assert_eq!(q.slides[0].shapes[0].text.as_ref().expect("text").paragraphs, original, "the styles' formatting is taken back out");
+}
+
+#[test]
+fn a_coloured_style_on_a_shape_it_would_vanish_on_is_flattened_to_the_shapes_colour() {
+    use deckcraft_model::text::{Paragraph, Run, RunProps};
+    let mut p = defaults::new_presentation(None);
+    let first = p.slides[0].id;
+    let s = p.slide_mut(first).expect("slide");
+    s.shapes[0].fill = Some(deckcraft_model::Fill::solid(deckcraft_model::ColorRef::scheme(SchemeSlot::Accent1)));
+    let t = s.shapes[0].text.insert(TextBody::from_text("x"));
+    t.paragraphs = vec![Paragraph {
+        props: deckcraft_model::text::ParaProps { style: Some("bigNumber".into()), ..Default::default() },
+        runs: vec![Run::with("42%", RunProps::default())],
+        ..Default::default()
+    }];
+    let original = t.paragraphs.clone();
+    let bytes = deckcraft_pptx::export(&p).expect("export");
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("zip");
+    let mut xml = String::new();
+    std::io::Read::read_to_string(&mut z.by_name("ppt/slides/slide1.xml").expect("slide"), &mut xml).expect("xml");
+    let run = &xml[xml.find("<a:r>").expect("a run")..];
+    let run = &run[..run.find("</a:r>").expect("run end")];
+    assert!(run.contains(r#"sz="9600""#), "the style's size is written: {run}");
+    assert!(!run.contains("accent1"), "the accent colour that would vanish on the accent fill is not written: {run}");
+    let q = round(&p);
+    assert_eq!(q.slides[0].shapes[0].text.as_ref().expect("text").paragraphs, original);
+}
+
+#[test]
+fn baseline_grids_and_snapping_round_trip_without_piling_up() {
+    use deckcraft_model::BaselineGrid;
+    let mut p = defaults::new_presentation(None);
+    Arc::make_mut(&mut p.masters[0]).baseline_grid = Some(BaselineGrid { increment: 24.0, offset: 12.0 });
+    let first = p.slides[0].id;
+    let s = p.slide_mut(first).expect("slide");
+    s.baseline_grid = Some(BaselineGrid { increment: 0.0, offset: 0.0 });
+    let t = s.shapes[0].text.insert(TextBody::from_text("x"));
+    t.paragraphs[0].props.snap_to_grid = Some(true);
+    let twice = round(&round(&p));
+    assert_eq!(twice.masters[0].baseline_grid, Some(BaselineGrid { increment: 24.0, offset: 12.0 }));
+    assert_eq!(twice.slides[0].baseline_grid, Some(BaselineGrid { increment: 0.0, offset: 0.0 }), "a slide's 'off' is kept");
+    assert_eq!(twice.slides[0].shapes[0].text.as_ref().expect("text").paragraphs[0].props.snap_to_grid, Some(true));
+    let bytes = deckcraft_pptx::export(&twice).expect("export");
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("zip");
+    let mut xml = String::new();
+    std::io::Read::read_to_string(&mut z.by_name("ppt/slides/slide1.xml").expect("slide"), &mut xml).expect("xml");
+    assert_eq!(xml.matches("sc:baselineGrid").count(), 1, "one grid after two saves: {xml}");
+}
+
+#[test]
+fn text_wrap_round_trips() {
+    let mut p = defaults::new_presentation(None);
+    let first = p.slides[0].id;
+    let s = p.slide_mut(first).expect("slide");
+    s.shapes[0].text_wrap = Some(deckcraft_model::TextWrap { margin: 9.5 });
+    let q = round(&round(&p));
+    assert_eq!(q.slides[0].shapes[0].text_wrap, Some(deckcraft_model::TextWrap { margin: 9.5 }));
+    assert_eq!(q.slides[0].shapes.get(1).and_then(|x| x.text_wrap), None);
+}
+
+#[test]
+fn column_formats_are_flattened_for_powerpoint_and_come_back_as_formats() {
+    use deckcraft_model::table::ColumnFormat;
+    use deckcraft_model::text::Align;
+    let mut p = defaults::new_presentation(None);
+    let first = p.slides[0].id;
+    let s = p.slide_mut(first).expect("slide");
+    let mut t = Table::new(3, 2, 300.0, 30.0);
+    for (r, v) in ["Amount", "12.5", "7"].iter().enumerate() {
+        if let Some(c) = t.cell_mut(r, 1) {
+            c.text = TextBody::from_text(v);
+        }
+    }
+    if let Some(c) = t.cell_mut(2, 1) {
+        c.text.paragraphs[0].props.align = Some(Align::Left);
+    }
+    t.col_formats = vec![ColumnFormat::default(), ColumnFormat { decimal: true, style: Some("caption".into()), ..Default::default() }];
+    t.header_style = Some("heading".into());
+    let original = t.clone();
+    s.shapes.push(Shape {
+        id: deckcraft_model::ShapeId(500),
+        xfrm: Some(Xfrm::new(10.0, 10.0, 300.0, 90.0)),
+        kind: deckcraft_model::ShapeKind::Table(t),
+        ..Default::default()
+    });
+    let bytes = deckcraft_pptx::export(&p).expect("export");
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("zip");
+    let mut xml = String::new();
+    std::io::Read::read_to_string(&mut z.by_name("ppt/slides/slide1.xml").expect("slide"), &mut xml).expect("xml");
+    assert!(
+        xml.contains(r#"<a:pPr algn="r">"#) || xml.contains(r#"<a:pPr algn="r"/>"#) || xml.contains(r#"algn="r""#),
+        "the decimal column is right-aligned for PowerPoint: {xml}"
+    );
+    assert!(xml.contains(r#"sz="1400""#), "the caption style's size is written: {xml}");
+    let q = round(&p);
+    let back = q.slides[0].shapes.iter().find_map(|sh| match &sh.kind {
+        deckcraft_model::ShapeKind::Table(t) => Some(t.clone()),
+        _ => None,
+    });
+    let back = back.expect("table");
+    assert_eq!(back.col_formats, original.col_formats);
+    assert_eq!(back.header_style, original.header_style);
+    for r in 0..3 {
+        for c in 0..2 {
+            assert_eq!(
+                back.cell(r, c).map(|x| &x.text.paragraphs),
+                original.cell(r, c).map(|x| &x.text.paragraphs),
+                "cell {r},{c} reads back as it was"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_thread_saved_without_flowing_keeps_its_text_as_it_was() {
+    use deckcraft_model::ShapeId;
+    let mut p = defaults::new_presentation(None);
+    let first = p.slides[0].id;
+    let s = p.slide_mut(first).expect("slide");
+    s.shapes[0].text = Some(TextBody::from_text("One story\nin two paragraphs"));
+    s.shapes[0].thread_next = Some(s.shapes[1].id);
+    s.shapes[1].text = Some(TextBody::default());
+    let (a, b) = (s.shapes[0].id, s.shapes[1].id);
+    let twice = round(&round(&p));
+    let text = |id: ShapeId| {
+        twice.slides[0]
+            .shapes
+            .iter()
+            .find(|x| x.id == id)
+            .and_then(|x| x.text.as_ref())
+            .map(|t| t.paragraphs.iter().map(|p| p.text()).collect::<Vec<_>>())
+    };
+    assert_eq!(text(a), Some(vec!["One story".to_string(), "in two paragraphs".to_string()]));
+    assert!(text(b).is_none_or(|t| t.iter().all(String::is_empty)), "the second box adds no empty paragraphs");
+}
+
+#[test]
 fn a_table_fill_round_trips() {
     let mut p = defaults::new_presentation(None);
     let mut t = Table::new(2, 2, 200.0, 40.0);
@@ -2346,4 +2553,198 @@ fn reflection_angles_and_skews_out_of_range_are_written_inside_the_schema() {
 
     let r = round(&p).slides.last().and_then(|sl| by_name(sl, "Reflected").effects.clone()).and_then(|fx| fx.reflection).expect("reflection");
     assert_eq!((r.st_pos, r.dir, r.fade_dir, r.kx, r.ky), (Some(100_000), Some(21_599_995), Some(0), Some(5_399_999), Some(-5_399_999)));
+}
+
+/// A deck without a presentation-wide default text style (LibreOffice writes no
+/// `p:defaultTextStyle`) keeps none after a save: the writer used to fill in the defaults, whose
+/// kerning made every text narrower on reopening (corpus deck 10, all slides).
+#[test]
+fn no_default_text_style_stays_none() {
+    let mut p = deckcraft_model::defaults::new_presentation(None);
+    p.default_text_style = Default::default();
+    let bytes = deckcraft_pptx::export(&p).unwrap();
+    let back = deckcraft_pptx::import(&bytes).unwrap();
+    assert!(back.default_text_style.is_empty(), "{:?}", back.default_text_style);
+    // A deck that has one still writes it.
+    let p = deckcraft_model::defaults::new_presentation(None);
+    let back = deckcraft_pptx::import(&deckcraft_pptx::export(&p).unwrap()).unwrap();
+    assert_eq!(back.default_text_style, p.default_text_style);
+}
+
+/// A theme line style without a fill draws no outline, and keeps none after a save: the writer
+/// used to fill it with the placeholder colour, so every shape whose style points at it gained an
+/// outline on reopening (corpus deck 06, slides 5, 6, 14, 44, 45, 47, 49 and 55).
+#[test]
+fn a_theme_line_style_without_a_fill_keeps_none() {
+    let mut p = deckcraft_model::defaults::new_presentation(None);
+    let m = Arc::make_mut(&mut p.masters[0]);
+    for l in &mut m.theme.format.lines {
+        l.fill = None;
+    }
+    let back = deckcraft_pptx::import(&deckcraft_pptx::export(&p).unwrap()).unwrap();
+    let fills: Vec<_> = back.masters[0].theme.format.lines.iter().map(|l| l.fill.clone()).collect();
+    assert_eq!(fills, vec![None, None, None]);
+    // Filled ones still keep their fill.
+    let p = deckcraft_model::defaults::new_presentation(None);
+    let back = deckcraft_pptx::import(&deckcraft_pptx::export(&p).unwrap()).unwrap();
+    assert!(back.masters[0].theme.format.lines.iter().all(|l| l.fill.is_some()));
+}
+
+/// SlideCraft's Phase 3 canvas data (`sc:canvas`): frames, auto layout, constraints, editable
+/// booleans, vector networks, blur, noise and P3 survive two round trips; PowerPoint gets a
+/// frame background rectangle and each boolean as one shape with its result outline.
+#[test]
+fn phase_3_canvas_data_round_trips() {
+    use deckcraft_model::ShapeKind;
+    use serde_json::json;
+    let mut s = deckcraft_engine::Session::with_new();
+    s.execute("slide.new", &json!({"layout": "blank"})).expect("slide");
+    let id = |v: serde_json::Value| v["id"].as_u64().or_else(|| v["ids"][0].as_u64()).expect("id");
+    let a = id(s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 80, 60]})).expect("a"));
+    let b = id(s.execute("shape.insert", &json!({"preset": "rect", "rect": [200, 100, 80, 60]})).expect("b"));
+    let frame = id(s.execute("layout.set", &json!({"ids": [a, b], "gap": 10, "padding": 12, "width": "hug", "height": "hug"})).expect("frame"));
+    s.execute("shape.fill", &json!({"ids": [frame], "color": "#EEEEEE"})).expect("fill");
+    s.execute("frame.set", &json!({"ids": [frame], "radius": 8, "clip": true})).expect("frame.set");
+    s.execute("layout.child", &json!({"ids": [b], "height": "fill"})).expect("child");
+    let c = id(s.execute("shape.insert", &json!({"preset": "ellipse", "rect": [400, 100, 80, 80]})).expect("c"));
+    let d = id(s.execute("shape.insert", &json!({"preset": "ellipse", "rect": [440, 100, 80, 80]})).expect("d"));
+    let boolean = id(s.execute("boolean.create", &json!({"op": "subtract", "ids": [c, d]})).expect("boolean"));
+    let net = id(s
+        .execute("vector.create", &json!({"vertices": [[600, 100], [700, 100], [650, 180], [720, 220]], "segments": [[0, 1], [1, 2], [2, 0], [1, 3]], "regions": [{"loops": [[0, 1, 2]]}]}))
+        .expect("vector"));
+    s.execute("format.blur", &json!({"ids": [net], "layer": 3, "background": 5})).expect("blur");
+    s.execute("format.noise", &json!({"ids": [net], "amount": 0.25})).expect("noise");
+    s.execute("format.p3", &json!({"ids": [a], "fill": [0.1, 0.8, 0.3]})).expect("p3");
+    let p = s.doc().expect("doc").doc.as_ref().clone();
+    let before = p.slides.last().expect("slide").clone();
+
+    let bytes = deckcraft_pptx::export(&p).expect("export");
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("zip");
+    let n = p.slides.len();
+    let mut xml = String::new();
+    std::io::Read::read_to_string(&mut z.by_name(&format!("ppt/slides/slide{n}.xml")).expect("slide"), &mut xml).expect("xml");
+    assert_eq!(xml.matches("<p:grpSp>").count(), 1, "the frame is a group; the boolean is not: {xml}");
+    assert!(xml.contains("Frame 1 background"), "PowerPoint sees the frame's box");
+    assert!(xml.matches("<a:custGeom>").count() >= 2, "boolean result and vector network as custGeom");
+
+    let q = round(&round(&p));
+    let after = q.slides.last().expect("slide");
+    let find = |sl: &deckcraft_model::Slide, name: &str| -> deckcraft_model::Shape {
+        let mut out = None;
+        deckcraft_model::walk(&sl.shapes, &mut |x, _| {
+            if x.name == name {
+                out = Some(x.clone());
+            }
+        });
+        out.unwrap_or_else(|| panic!("no {name}"))
+    };
+    for sh in &before.shapes {
+        let back = find(after, &sh.name);
+        assert_eq!(back.frame, sh.frame, "{}", sh.name);
+        assert_eq!(back.auto_layout, sh.auto_layout, "{}", sh.name);
+        assert_eq!(back.boolean, sh.boolean, "{}", sh.name);
+        assert_eq!(back.vector, sh.vector, "{}", sh.name);
+        assert_eq!(back.effects.as_ref().and_then(|e| e.noise), sh.effects.as_ref().and_then(|e| e.noise), "{}", sh.name);
+        assert_eq!(back.effects.as_ref().and_then(|e| e.layer_blur), sh.effects.as_ref().and_then(|e| e.layer_blur), "{}", sh.name);
+        assert_eq!(back.effects.as_ref().and_then(|e| e.background_blur), sh.effects.as_ref().and_then(|e| e.background_blur), "{}", sh.name);
+    }
+    let fr = find(after, "Frame 1");
+    let ShapeKind::Group { children, .. } = &fr.kind else { panic!("frame is a group") };
+    assert_eq!(children.len(), 2, "the background rectangle was dropped");
+    assert!(children.iter().any(|x| x.p3.and_then(|k| k.fill) == Some([0.1, 0.8, 0.3])));
+    assert!(children.iter().any(|x| x.layout_child.is_some()));
+    let bo =
+        deckcraft_model::find_shape(&after.shapes, after.shapes.iter().find(|x| x.boolean.is_some()).map(|x| x.id).expect("boolean")).expect("b");
+    let ShapeKind::Group { children, .. } = &bo.kind else { panic!("boolean is a group again") };
+    assert_eq!(children.len(), 2);
+    let _ = boolean;
+}
+
+/// A damaged or hostile `sc:canvas` is ignored: the shape opens as PowerPoint sees it.
+#[test]
+fn a_damaged_canvas_extension_is_ignored() {
+    let mut p = defaults::new_presentation(None);
+    let first = p.slides[0].id;
+    let s = p.slide_mut(first).expect("slide");
+    s.shapes[0].frame = None;
+    s.shapes[0].vector =
+        Some(deckcraft_model::vector::VectorNetwork { w: 10.0, h: 10.0, vertices: vec![[0.0, 0.0], [5.0, 5.0]], ..Default::default() });
+    let bytes = deckcraft_pptx::export(&p).expect("export");
+    // Break the extension's JSON and point a segment at a missing point.
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes.clone())).expect("zip");
+    let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for i in 0..z.len() {
+        let mut f = z.by_index(i).expect("entry");
+        let name = f.name().to_string();
+        let mut data = Vec::new();
+        std::io::Read::read_to_end(&mut f, &mut data).expect("read");
+        if name == "ppt/slides/slide1.xml" {
+            let t = String::from_utf8(data).expect("utf8");
+            data = t.replace("&quot;vertices&quot;", "&quot;segments&quot;:[{&quot;a&quot;:0,&quot;b&quot;:99}],&quot;vertices&quot;").into_bytes();
+        }
+        out.start_file(name, zip::write::SimpleFileOptions::default()).expect("start");
+        std::io::Write::write_all(&mut out, &data).expect("write");
+    }
+    let broken = out.finish().expect("finish").into_inner();
+    let q = deckcraft_pptx::import(&broken).expect("import");
+    assert_eq!(q.slides[0].shapes[0].vector, None, "a network that doesn't check out is dropped");
+}
+
+#[test]
+fn pptx_potx_ppsx_export_parity_preserves_masters_charts_themes_and_timing() {
+    let mut p = rich_deck();
+    let m0 = Arc::make_mut(&mut p.masters[0]);
+    m0.theme.name = "ParityTheme".into();
+    m0.theme.colors.set(deckcraft_color::SchemeSlot::Accent1, deckcraft_color::Rgba::rgb(0x11, 0x22, 0x33));
+    p.notes_master = Some(Arc::new(deckcraft_model::Master { name: "NotesParity".into(), ..Default::default() }));
+    p.handout_master = Some(Arc::new(deckcraft_model::Master { name: "HandoutParity".into(), ..Default::default() }));
+
+    let audio = p.add_media("cue.m4a", "audio/mp4", b"audio-bytes".to_vec()).expect("media");
+    let aud_id = ShapeId(p.alloc_id().expect("id"));
+    Arc::make_mut(&mut p.slides[0]).shapes.push(Shape {
+        id: aud_id,
+        name: "Cue".into(),
+        xfrm: Some(Xfrm::new(20.0, 20.0, 40.0, 40.0)),
+        kind: ShapeKind::Media(deckcraft_model::MediaClip {
+            media: audio,
+            video: false,
+            autoplay: true,
+            loop_play: true,
+            volume: 0.5,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+
+    let edited_values = vec![Some(111.5), Some(222.25), Some(333.75), Some(444.0)];
+    let chart_slide_idx = p.slides.iter().position(|sl| sl.shapes.iter().any(|s| s.name == "Chart 0")).expect("chart slide");
+    {
+        let ch_shape = Arc::make_mut(&mut p.slides[chart_slide_idx]).shapes.iter_mut().find(|s| s.name == "Chart 0").expect("Chart 0");
+        ch_shape.name = "Revenue Chart".into();
+        let ShapeKind::Chart(ch) = &mut ch_shape.kind else { panic!("expected chart") };
+        ch.series[0].values = edited_values.clone();
+    }
+
+    for (ext, expected_ct) in [
+        ("pptx", "presentationml.presentation.main+xml"),
+        ("potx", "presentationml.template.main+xml"),
+        ("POTX", "presentationml.template.main+xml"),
+        (".ppsx", "presentationml.slideshow.main+xml"),
+    ] {
+        let bytes = deckcraft_pptx::export_as(&p, ext).expect("export_as");
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).expect("zip");
+        let ct = std::io::read_to_string(z.by_name("[Content_Types].xml").expect("content types")).expect("read");
+        assert!(ct.contains(expected_ct), "{ext}: {ct}");
+        let reopened = deckcraft_pptx::import(&bytes).expect("reopen");
+        assert_eq!(reopened.masters[0].theme.name, "ParityTheme");
+        assert_eq!(reopened.masters[0].theme.colors.get(deckcraft_color::SchemeSlot::Accent1), deckcraft_color::Rgba::rgb(0x11, 0x22, 0x33));
+        assert!(reopened.notes_master.is_some());
+        assert_eq!(reopened.handout_master.as_ref().map(|m| m.name.as_str()), Some("HandoutParity"));
+        let cue = reopened.slides[0].shapes.iter().find(|s| s.name == "Cue").expect("cue");
+        let ShapeKind::Media(clip) = &cue.kind else { panic!("expected media") };
+        assert!(clip.autoplay && clip.loop_play && (clip.volume - 0.5).abs() < 1e-3);
+        let chart_shape = reopened.slides[chart_slide_idx].shapes.iter().find(|s| s.name == "Revenue Chart").expect("named chart");
+        let ShapeKind::Chart(chart) = &chart_shape.kind else { panic!("expected chart") };
+        assert_eq!(chart.series[0].values, edited_values, "{ext}");
+    }
 }

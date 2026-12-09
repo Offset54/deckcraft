@@ -1,0 +1,22 @@
+{
+  "id": "io.github.offset54.slidecraft.examples.stamp",
+  "name": "Stamp slides",
+  "version": "1.0.0",
+  "description": "Puts a DRAFT, CONFIDENTIAL or FOR REVIEW stamp on every slide, through SlideCraft's commands. One undo step takes every stamp off again.",
+  "author": "SlideCraft contributors",
+  "main": "stamp.wat",
+  "api": 1,
+  "permissions": {
+    "access": "write",
+    "commands": ["slide.go", "insert.textBox", "text.exit", "format.size", "format.bold", "format.color", "shape.rename", "shape.fill"]
+  },
+  "commands": [
+    {
+      "id": "stamp",
+      "label": "Stamp every slide…",
+      "params": [
+        { "name": "label", "label": "Stamp", "type": "select", "options": ["DRAFT", "CONFIDENTIAL", "FOR REVIEW"], "default": "DRAFT" }
+      ]
+    }
+  ]
+}

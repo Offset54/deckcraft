@@ -33,11 +33,37 @@ pub fn specs() -> Vec<CommandSpec> {
             adopt
         ),
         cmd!(noundo "file.openBytes", "Open Data", [], None, "{name, data: base64}", always, open_bytes),
-        cmd!(noundo "file.save", "Save", ["File"], Some("Cmd+S"), "{path?, format?: deckcraft|pptx}", has_doc, save),
+        cmd!(
+            noundo "file.importDesign",
+            "Import Figma or IDML…",
+            ["File"],
+            None,
+            "{path} or {data: base64, name?} → {document, format: fig|idml, slides, warnings}: a Figma .fig file's top-level frames, or an IDML package's pages, as slides of a new untitled presentation (best effort; warnings list what was left out or approximated)",
+            always,
+            import_design
+        ),
+        cmd!(
+            noundo "file.save",
+            "Save",
+            ["File"],
+            Some("Cmd+S"),
+            "{path?, format?: slidecraft|deckcraft|pptx} (slidecraft: the SlideCraft archive, the native format; deckcraft: the DeckCraft package, for DeckCraft; else by the path's extension)",
+            has_doc,
+            save
+        ),
         cmd!(noundo "file.saveAs", "Save As…", ["File"], Some("Cmd+Shift+S"), "{path, format?}", has_doc, save_as),
         cmd!(noundo "file.saveTemplate", "Save as Template…", ["File"], None, "{path}", has_doc, save_as),
-        cmd!(query "file.saveBytes", "Save to Data", [], None, "{format?: deckcraft|pptx} → {data: base64}", has_doc, save_bytes_cmd),
-        cmd!(noundo "file.export", "Export…", ["File"], None, "{path, format?: png|jpeg|pptx|deckcraft|outline|rtf|pdf|gif (else by path), slide?: index, all?: bool, scale?: px per pt, layout?: slides|notes|handouts (pdf), perPage?: 1|2|3|4|6|9, paper?: letter|a4|legal|a3 (pdf), orientation?: portrait|landscape (pdf), dpi?, slides?: [index]|range (\"1-3,5\"), includeHidden?, textLayer?, frame?, transparentBackground?: bool (png: leave the slide background out), width?: px 16-3840|small|medium|large|extraLarge (gif), secondsPerSlide?: 0.1-600 (gif; 5), loop?: bool (gif; true: forever)} → {path, bytes} or {files} (png, jpeg); gif adds frames, width, height, secondsPerSlide", has_doc, export),
+        cmd!(query "file.saveBytes", "Save to Data", [], None, "{format?: slidecraft|deckcraft|pptx (default slidecraft, the archive)} → {data: base64}", has_doc, save_bytes_cmd),
+        cmd!(
+            query "file.inspectNative",
+            "Inspect Native File",
+            [],
+            None,
+            "{path} or {data: base64} → {kind: archive|deckcraftPackage, formatVersion, currentVersion, needsMigration, manifest?}: what a native file is without opening it; an archive's manifest lists its contents and the SlideCraft features it uses",
+            always,
+            inspect_native
+        ),
+        cmd!(noundo "file.export", "Export…", ["File"], None, "{path, format?: png|jpeg|tiff|bmp|pptx|slidecraft|deckcraft|outline|txt|rtf|pdf|gif (else by path), slide?: index, all?: bool, scale?: px per pt, layout?: slides|notes|handouts (pdf), perPage?: 1|2|3|4|6|9, paper?: letter|a4|legal|a3 (pdf), orientation?: portrait|landscape (pdf), standard?: none|pdfx4|pdfa2b (pdf: PDF/X-4 for print, PDF/A-2b for archiving), created?: Unix seconds (pdf: the date print PDFs record; default now), dpi?, slides?: [index]|range (\"1-3,5\"), includeHidden?, textLayer?, frame?, transparentBackground?: bool (png, tiff: leave the slide background out), width?: px 16-3840|small|medium|large|extraLarge (gif), secondsPerSlide?: 0.1-600 (gif; 5), loop?: bool (gif; true: forever)} → {path, bytes} or {files} (png, jpeg, tiff, bmp); gif adds frames, width, height, secondsPerSlide", has_doc, export),
         cmd!(
             query "file.info",
             "Info",
@@ -139,40 +165,74 @@ pub struct Damage {
     pub media: Vec<String>,
     /// Slides a `.pptx` lists but that couldn't be read, so they are not in the presentation.
     pub slides: Vec<String>,
+    /// What an import from another app (Figma `.fig`, IDML) left out or approximated. Not
+    /// damage: the source file is fine, and the copy isn't marked repaired.
+    pub import: Vec<String>,
+    /// Content a `.pptx` had that was cut to fit a limit; the file still opened.
+    pub warnings: Vec<String>,
 }
 
 impl Damage {
+    /// Nothing was lost. Import warnings don't count: they say how another app's file was mapped.
     pub fn is_empty(&self) -> bool {
-        self.media.is_empty() && self.slides.is_empty()
+        self.media.is_empty() && self.slides.is_empty() && self.warnings.is_empty()
     }
 }
 
 /// [`open_presentation`], plus what the file had lost or damaged.
 pub fn open_checked(name: &str, bytes: &[u8]) -> Result<(Presentation, Damage)> {
-    if deckcraft_format::sniff(bytes) {
-        let (p, media) = deckcraft_format::load_checked(bytes).map_err(|e| EngineError::Other(e.to_string()))?;
-        return Ok((p, Damage { media, slides: vec![] }));
-    }
-    open_other(name, bytes).map(|(p, slides)| (p, Damage { media: vec![], slides }))
+    let (mut p, damage) = if deckcraft_format::archive::kind(bytes).is_some() {
+        // The archive, or a DeckCraft package (format version 0) brought up through the migration.
+        let o = deckcraft_format::archive::open(bytes).map_err(|e| EngineError::Other(e.to_string()))?;
+        (o.presentation, Damage { media: o.damaged, ..Default::default() })
+    } else {
+        open_other(name, bytes)?
+    };
+    // SlideCraft: groups carry their members in slide space, so they can be edited in place.
+    crate::canvas::settle_all(&mut p);
+    crate::design_system::settle_all(&mut p);
+    Ok((p, damage))
 }
 
-fn open_other(name: &str, bytes: &[u8]) -> Result<(Presentation, Vec<String>)> {
+fn open_other(name: &str, bytes: &[u8]) -> Result<(Presentation, Damage)> {
     if deckcraft_pptx::sniff(bytes) {
-        let (mut p, lost_slides) = deckcraft_pptx::import_checked(bytes).map_err(|e| EngineError::Other(e.to_string()))?;
+        let (mut p, lost_slides, warnings) = deckcraft_pptx::import_report(bytes).map_err(|e| EngineError::Other(e.to_string()))?;
         deckcraft_format::repair(&mut p);
         probe_clips(&mut p);
-        return Ok((p, lost_slides));
+        return Ok((p, Damage { slides: lost_slides, warnings, ..Default::default() }));
+    }
+    // A Figma design file or an IDML package: its frames or pages become slides.
+    if deckcraft_import::sniff(bytes).is_some() {
+        let im = deckcraft_import::import(bytes).map_err(|e| EngineError::Other(format!("{name}: {e}")))?;
+        let mut p = im.presentation;
+        deckcraft_format::repair(&mut p);
+        return Ok((p, Damage { import: im.warnings, ..Default::default() }));
     }
     if deckcraft_pptx::is_encrypted(bytes) {
-        return Err(EngineError::Other(format!("{name} is password-protected. DeckCraft can't open password-protected presentations yet.")));
+        return Err(EngineError::Other(format!(
+            "{name} is password-protected. {} can't open password-protected presentations yet.",
+            deckcraft_model::brand::NAME
+        )));
+    }
+    if deckcraft_ppt::sniff(bytes) {
+        let (mut p, lost) = deckcraft_ppt::import_checked(bytes).map_err(|e| match e {
+            deckcraft_ppt::PptError::Encrypted => EngineError::Other(format!(
+                "{name} is password-protected. {} can't open password-protected presentations yet.",
+                deckcraft_model::brand::NAME
+            )),
+            other => EngineError::Other(format!("{name}: {other}")),
+        })?;
+        deckcraft_format::repair(&mut p);
+        return Ok((p, Damage { slides: lost, ..Default::default() }));
     }
     let lower = name.to_ascii_lowercase();
     let rtf = deckcraft_format::rtf::sniff_rtf(bytes);
     if rtf || lower.ends_with(".txt") || lower.ends_with(".md") {
-        let text = String::from_utf8_lossy(bytes);
-        let text = if rtf { std::borrow::Cow::Owned(deckcraft_format::rtf::rtf_to_outline(&text)) } else { text };
+        let text = if rtf { String::from_utf8_lossy(bytes).into_owned() } else { decode_outline_bytes(bytes) };
         let mut p = defaults::blank_presentation(defaults::WIDE, Default::default(), false);
-        if lower.ends_with(".md") {
+        if rtf {
+            deckcraft_format::rtf::rtf_to_slides(&mut p, &text);
+        } else if lower.ends_with(".md") {
             deckcraft_format::markdown_to_slides(&mut p, &text);
         } else {
             deckcraft_format::outline_to_slides(&mut p, &text);
@@ -180,9 +240,9 @@ fn open_other(name: &str, bytes: &[u8]) -> Result<(Presentation, Vec<String>)> {
         if p.slides.is_empty() {
             p = defaults::new_presentation(None);
         }
-        return Ok((p, vec![]));
+        return Ok((p, Damage::default()));
     }
-    Err(EngineError::Other(format!("{name}: not a presentation DeckCraft can read")))
+    Err(EngineError::Other(format!("{name}: not a presentation {} can read", deckcraft_model::brand::NAME)))
 }
 
 /// Fill in each audio and video clip's length and picture size from its bytes: a `.pptx` doesn't
@@ -221,10 +281,37 @@ fn probe_clips(p: &mut Presentation) {
     }
 }
 
-/// An outline file's text: RTF is read into the tab-indented outline, anything else as UTF-8.
+/// Decode outline text bytes by BOM: `EF BB BF` strips the UTF-8 BOM, `FF FE` decodes UTF-16LE,
+/// `FE FF` decodes UTF-16BE, and anything else keeps lossy UTF-8 decoding.
+fn decode_outline_bytes(bytes: &[u8]) -> String {
+    if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
+        String::from_utf8_lossy(rest).into_owned()
+    } else if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
+        decode_utf16(rest, u16::from_le_bytes)
+    } else if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
+        decode_utf16(rest, u16::from_be_bytes)
+    } else {
+        String::from_utf8_lossy(bytes).into_owned()
+    }
+}
+
+fn decode_utf16(bytes: &[u8], decode: fn([u8; 2]) -> u16) -> String {
+    let (chunks, tail) = bytes.as_chunks::<2>();
+    let mut out: String = char::decode_utf16(chunks.iter().copied().map(decode)).map(|r| r.unwrap_or(char::REPLACEMENT_CHARACTER)).collect();
+    if !tail.is_empty() {
+        out.push(char::REPLACEMENT_CHARACTER);
+    }
+    out
+}
+
+/// An outline file's text: RTF is read into the tab-indented outline; plain text and Markdown
+/// honour UTF-8, UTF-16LE and UTF-16BE BOMs and otherwise decode as UTF-8.
 pub fn outline_text(bytes: &[u8]) -> String {
-    let text = String::from_utf8_lossy(bytes);
-    if deckcraft_format::rtf::sniff_rtf(bytes) { deckcraft_format::rtf::rtf_to_outline(&text) } else { text.into_owned() }
+    if deckcraft_format::rtf::sniff_rtf(bytes) {
+        deckcraft_format::rtf::rtf_to_outline(&String::from_utf8_lossy(bytes))
+    } else {
+        decode_outline_bytes(bytes)
+    }
 }
 
 pub fn add_opened(s: &mut Session, name: &str, path: Option<String>, p: Presentation) -> usize {
@@ -261,7 +348,7 @@ pub fn read_presentation_file(path: &str) -> Result<LoadedFile> {
 /// that name like a file opened on the desktop.
 pub fn loaded_file(path: &str, bytes: &[u8]) -> Result<LoadedFile> {
     let (doc, damaged) = open_checked(path, bytes)?;
-    let native = deckcraft_format::sniff(bytes) || deckcraft_pptx::sniff(bytes);
+    let native = deckcraft_format::archive::kind(bytes).is_some() || deckcraft_pptx::sniff(bytes);
     Ok(LoadedFile { path: path.to_string(), doc, native, damaged })
 }
 
@@ -276,7 +363,7 @@ fn adopt_loaded(s: &mut Session, f: LoadedFile) -> Result<Value> {
     let st = s.doc()?;
     Ok(json!({
         "document": i, "slides": st.doc.slides.len(), "missingFonts": st.missing_fonts,
-        "damagedMedia": damaged.media, "lostSlides": damaged.slides,
+        "damagedMedia": damaged.media, "lostSlides": damaged.slides, "importWarnings": damaged.import.iter().chain(&damaged.warnings).collect::<Vec<_>>(),
     }))
 }
 
@@ -311,7 +398,32 @@ fn open_bytes(s: &mut Session, p: &Value) -> Result<Value> {
     let (doc, damaged) = open_checked(name, &data)?;
     let i = add_opened(s, name, None, doc);
     report_damage(s, &damaged)?;
-    Ok(json!({"document": i, "missingFonts": s.doc()?.missing_fonts, "damagedMedia": damaged.media, "lostSlides": damaged.slides}))
+    Ok(json!({
+        "document": i, "missingFonts": s.doc()?.missing_fonts, "damagedMedia": damaged.media, "lostSlides": damaged.slides,
+        "importWarnings": damaged.import.iter().chain(&damaged.warnings).collect::<Vec<_>>(),
+    }))
+}
+
+/// `file.importDesign`: a Figma `.fig` file's frames or an IDML package's pages as a new,
+/// untitled presentation (saving asks for a name; the source isn't overwritten).
+fn import_design(s: &mut Session, p: &Value) -> Result<Value> {
+    let (name, bytes) = match (str_param(p, "path"), str_param(p, "data")) {
+        (_, Some(data)) => (
+            str_param(p, "name").unwrap_or("Imported").to_string(),
+            base64_decode(data).ok_or_else(|| bad("file.importDesign", "data isn't base64"))?,
+        ),
+        (Some(path), None) => (path.to_string(), crate::io::read_file(path).map_err(EngineError::Other)?),
+        (None, None) => return Err(bad("file.importDesign", "needs path or data")),
+    };
+    let format = match deckcraft_import::sniff(&bytes) {
+        Some(deckcraft_import::Format::Fig) => "fig",
+        Some(deckcraft_import::Format::Idml) => "idml",
+        None => return Err(bad("file.importDesign", format!("{name} is not a Figma (.fig) file or an IDML package"))),
+    };
+    let (doc, damaged) = open_checked(&name, &bytes)?;
+    let slides = doc.slides.len();
+    let i = add_opened(s, &name, None, doc);
+    Ok(json!({"document": i, "format": format, "slides": slides, "warnings": damaged.import, "missingFonts": s.doc()?.missing_fonts}))
 }
 
 /// Tell the user which pictures, media and slides a damaged file lost, and mark the copy repaired.
@@ -339,22 +451,69 @@ fn report_damage(s: &mut Session, damaged: &Damage) -> Result<()> {
             if n == 1 { "was" } else { "were" },
         ));
     }
+    for w in &damaged.warnings {
+        text.push_str(w);
+        text.push_str(". ");
+    }
     text.push_str("It was opened as a repaired copy; save it under a new name to keep the original file.");
     s.ui_requests.push(crate::UiRequest::Message { text });
     Ok(())
 }
 
-/// Encode the presentation in `format` (`deckcraft`, `pptx`, `potx`, `ppsx`, `outline`, `pdf`, `gif`).
+/// The deck with every slide's threaded text flowed into its boxes (`None` when there is none),
+/// and the boxes whose first paragraph goes on from the previous box's.
+fn flow_threads(doc: &Presentation) -> (Option<Presentation>, std::collections::HashSet<deckcraft_model::ShapeId>) {
+    let mut joined = std::collections::HashSet::new();
+    let mut out: Option<Presentation> = None;
+    for (i, slide) in doc.slides.iter().enumerate() {
+        let Some(ctx) = deckcraft_model::resolve::Ctx::for_slide(doc, slide) else { continue };
+        let Some(f) = deckcraft_render::thread::flow(&ctx, slide, None) else { continue };
+        joined.extend(f.joined);
+        let deck = out.get_or_insert_with(|| doc.clone());
+        if let Some(s) = deck.slides.get_mut(i) {
+            *s = std::sync::Arc::new(f.slide);
+        }
+    }
+    (out, joined)
+}
+
+/// Encode the presentation in `format`: `slidecraft` (the archive, [`ARCHIVE_FORMAT`]; also any
+/// format not named here), `deckcraft` (the DeckCraft package), `pptx`, `potx`, `ppsx`, `outline`,
+/// `rtf`, `pdf`, `gif`.
 pub fn save_bytes(doc: &Presentation, format: &str) -> Result<Vec<u8>> {
     match format {
-        f @ ("pptx" | "potx" | "ppsx") => deckcraft_pptx::export_as(doc, f).map_err(|e| EngineError::Other(e.to_string())),
-        "outline" | "txt" => Ok(deckcraft_format::slides_to_outline(doc).into_bytes()),
+        f @ ("pptx" | "potx" | "ppsx") => {
+            // Variable colours carry their value on each slide (PowerPoint has no variables).
+            let resolved = crate::design_system::resolved_for_export(doc);
+            let doc = resolved.as_ref().unwrap_or(doc);
+            // Threaded text is written as each box shows it (PowerPoint has no threads).
+            let (flowed, thread_joined) = flow_threads(doc);
+            let doc = flowed.as_ref().unwrap_or(doc);
+            deckcraft_pptx::export_as_with(doc, f, &deckcraft_pptx::ExportOptions { thread_joined }).map_err(|e| EngineError::Other(e.to_string()))
+        }
+        "outline" => Ok(deckcraft_format::slides_to_outline(doc).into_bytes()),
+        "txt" => Ok(outline_txt_bytes(&deckcraft_format::slides_to_outline(doc))),
         "rtf" => Ok(deckcraft_format::rtf::slides_to_rtf(doc).into_bytes()),
         "pdf" => deckcraft_pdf::export(doc, &Default::default()).map_err(|e| EngineError::Other(e.to_string())),
         "gif" => gif_bytes(doc, &Value::Null),
         "png" | "jpeg" | "jpg" => Err(EngineError::Other("saving a presentation as a single image isn't supported; use file.export".into())),
-        _ => deckcraft_format::save(doc).map_err(|e| EngineError::Other(e.to_string())),
+        "deckcraft" => deckcraft_format::save(doc).map_err(|e| EngineError::Other(e.to_string())),
+        ARCHIVE_FORMAT => deckcraft_format::archive::save(doc).map_err(|e| EngineError::Other(e.to_string())),
+        _ => Err(EngineError::Other(format!("unknown save format `{format}`"))),
     }
+}
+
+/// The format id of the native archive: its extension ([`deckcraft_model::brand::NATIVE_EXT`]).
+pub const ARCHIVE_FORMAT: &str = deckcraft_model::brand::NATIVE_EXT;
+
+/// The `.txt` outline bytes: CRLF for the reference app, without doubling a CR that is
+/// already in the text. A lone CR is an in-paragraph character, not a line break, so it becomes
+/// a space (as `slides_to_outline` does for a vertical tab): writing it as CRLF would split the
+/// paragraph into an unindented line on re-import. `TextBody::from_text` normalizes CR and CRLF
+/// (`text.rs:739`), but imported text can still carry one, so normalize before adding CRLF.
+/// Crate-visible so the regression test can feed it a CRLF string directly.
+pub(crate) fn outline_txt_bytes(text: &str) -> Vec<u8> {
+    text.replace("\r\n", "\n").replace('\r', " ").replace('\n', "\r\n").into_bytes()
 }
 
 /// Paper sizes for notes and handouts, for the UI's Print page.
@@ -395,6 +554,14 @@ pub fn pdf_options(p: &Value, count: usize) -> Result<deckcraft_pdf::PdfOptions>
         let ids: Vec<&str> = deckcraft_pdf::PAPERS.iter().map(|p| p.0).collect();
         bad("file.export", format!("paper “{paper}” isn't one of {}", ids.join(", ")))
     })?;
+    if let Some(s) = str_param(p, "standard") {
+        o.standard = deckcraft_pdf::Standard::parse(s)
+            .ok_or_else(|| bad("file.export", format!("standard “{s}” isn't one of none, pdfx4 (PDF/X-4), pdfa2b (PDF/A-2b)")))?;
+    }
+    o.created = match p.get("created") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(v.as_i64().ok_or_else(|| bad("file.export", "created is Unix seconds"))?),
+    };
     Ok(o)
 }
 
@@ -437,7 +604,7 @@ pub fn pdf_bytes(doc: &Presentation, p: &Value) -> Result<Vec<u8>> {
 }
 
 /// The output extensions [`format_for_path`] maps to a writer of that format.
-pub const WRITABLE_EXTENSIONS: &[&str] = &["deckcraft", "pptx", "potx", "ppsx", "pdf", "png", "jpg", "jpeg", "gif", "txt", "md", "rtf"];
+pub const WRITABLE_EXTENSIONS: &[&str] = &["slidecraft", "deckcraft", "pptx", "potx", "ppsx", "pdf", "png", "jpg", "jpeg", "gif", "txt", "md", "rtf"];
 
 /// The format a file named `path` is written in, or `None` when its extension names no format
 /// DeckCraft writes (`.odp`, `.svg`, no extension …): [`format_for_path`] would save
@@ -445,6 +612,35 @@ pub const WRITABLE_EXTENSIONS: &[&str] = &["deckcraft", "pptx", "potx", "ppsx", 
 pub fn writable_format_for_path(path: &str) -> Option<&'static str> {
     let ext = std::path::Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
     WRITABLE_EXTENSIONS.contains(&ext.as_str()).then(|| format_for_path(path))
+}
+
+/// The format a save path names, or an error listing the file types DeckCraft writes.
+fn writable_format(path: &str) -> Result<&'static str> {
+    writable_format_for_path(path).ok_or_else(|| {
+        EngineError::Other(format!(
+            "{path}: {} cannot save this file type; save as .{}, .pptx, .potx, .ppsx, .deckcraft, .pdf, .png, .jpg/.jpeg, .gif, .txt, .md or .rtf",
+            deckcraft_model::brand::NAME,
+            deckcraft_model::brand::NATIVE_EXT
+        ))
+    })
+}
+
+/// Whether an explicit save format names the same writer as the path. `txt`/`outline` are the
+/// same writer only for a `.txt` path, and `jpg`/`jpeg` are aliases; every other mismatch would
+/// write bytes that lie about the file type.
+fn same_save_format(path: &str, path_format: &str, format: &str) -> bool {
+    if format == path_format {
+        return true;
+    }
+    let lower = path.to_ascii_lowercase();
+    (lower.ends_with(".txt") && matches!((path_format, format), ("outline", "txt") | ("txt", "outline")))
+        || matches!((path_format, format), ("jpeg", "jpg") | ("jpg", "jpeg"))
+}
+
+/// `.txt` needs CRLF for the reference app's outline importer; every other outline target
+/// keeps LF.
+fn outline_format<'a>(path: &str, format: &'a str) -> &'a str {
+    if format == "outline" && path.to_ascii_lowercase().ends_with(".txt") { "txt" } else { format }
 }
 
 /// Animated GIF bytes for `doc` with the options in `p` (see [`crate::gif_export::GifOptions::from_params`]).
@@ -468,12 +664,16 @@ pub fn format_for_path(path: &str) -> &'static str {
         "pdf"
     } else if l.ends_with(".gif") {
         "gif"
-    } else if l.ends_with(".txt") || l.ends_with(".md") {
+    } else if l.ends_with(".txt") {
+        "txt"
+    } else if l.ends_with(".md") {
         "outline"
     } else if l.ends_with(".rtf") {
         "rtf"
-    } else {
+    } else if l.ends_with(".deckcraft") {
         "deckcraft"
+    } else {
+        ARCHIVE_FORMAT
     }
 }
 
@@ -481,17 +681,9 @@ pub fn format_for_path(path: &str) -> &'static str {
 /// becomes its file. `file.save` calls it after writing; the web host bridge calls it once the
 /// page has the bytes.
 pub fn mark_saved(s: &mut Session, path: Option<String>) -> Result<()> {
-    let st = s.doc_mut()?;
-    st.saved_doc = st.doc.clone();
-    if path.is_some() {
-        st.path = path;
-    }
-    st.revision += 1;
-    let uid = st.uid;
-    if let Some(dir) = &s.recovery_dir {
-        crate::recovery::discard(dir, uid);
-    }
-    Ok(())
+    let st = s.doc()?;
+    let (uid, snapshot) = (st.uid, st.doc.clone());
+    mark_saved_snapshot(s, uid, snapshot, path)
 }
 
 fn write_file(path: &str, bytes: &[u8]) -> Result<()> {
@@ -504,7 +696,14 @@ fn save(s: &mut Session, p: &Value) -> Result<Value> {
         s.ui_requests.push(crate::UiRequest::PickFile { purpose: "saveAs".into() });
         return Ok(json!({"needsPath": true}));
     };
-    let format = str_param(p, "format").unwrap_or(format_for_path(&path));
+    let path_format = writable_format(&path)?;
+    let format = str_param(p, "format").unwrap_or(path_format);
+    if !same_save_format(&path, path_format, format) {
+        return Err(EngineError::Other(format!(
+            "{path}: format `{format}` does not match the file type; save as {path_format} or choose a matching extension"
+        )));
+    }
+    let format = outline_format(&path, format);
     let bytes = save_bytes(&s.doc()?.doc, format)?;
     write_file(&path, &bytes)?;
     mark_saved(s, Some(path.clone()))?;
@@ -520,9 +719,32 @@ fn save_as(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn save_bytes_cmd(s: &mut Session, p: &Value) -> Result<Value> {
-    let format = str_param(p, "format").unwrap_or("deckcraft");
+    let format = str_param(p, "format").unwrap_or(ARCHIVE_FORMAT);
     let bytes = save_bytes(&s.doc()?.doc, format)?;
     Ok(json!({"data": base64_encode(&bytes), "bytes": bytes.len()}))
+}
+
+/// `file.inspectNative`: what a native file is, read without opening its document.
+fn inspect_native(_s: &mut Session, p: &Value) -> Result<Value> {
+    use deckcraft_format::archive::{self, Kind};
+    let bytes = match (str_param(p, "path"), str_param(p, "data")) {
+        (_, Some(data)) => crate::cmd::base64_decode(data).ok_or_else(|| bad("file.inspectNative", "data isn't base64"))?,
+        (Some(path), None) => crate::io::read_file(path).map_err(EngineError::Other)?,
+        (None, None) => return Err(bad("file.inspectNative", "needs path or data")),
+    };
+    match archive::kind(&bytes) {
+        Some(Kind::Archive) => {
+            let m = archive::read_manifest(&bytes).map_err(|e| EngineError::Other(e.to_string()))?;
+            Ok(json!({
+                "kind": "archive", "formatVersion": m.format_version, "currentVersion": archive::FORMAT_VERSION,
+                "needsMigration": m.format_version < archive::FORMAT_VERSION, "manifest": m,
+            }))
+        }
+        Some(Kind::DeckCraftPackage) => Ok(json!({
+            "kind": "deckcraftPackage", "formatVersion": 0, "currentVersion": archive::FORMAT_VERSION, "needsMigration": true,
+        })),
+        None => Err(EngineError::Other(format!("not a {} archive or a DeckCraft package", deckcraft_model::brand::NAME))),
+    }
 }
 
 /// `scale` for rendering `doc`'s slides to an image: within 0.01–16, and small enough that the
@@ -591,15 +813,26 @@ fn color_at(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn export(s: &mut Session, p: &Value) -> Result<Value> {
     let path = str_param(p, "path").ok_or_else(|| bad("file.export", "missing `path`"))?.to_string();
-    let format = str_param(p, "format").unwrap_or(format_for_path(&path)).to_string();
+    // A .tif, .tiff or .bmp name asks for that picture type (Save and the CLI still refuse
+    // those endings: a presentation is never saved as one picture).
+    let picture = match crate::picture_export::picture_format_for_path(&path) {
+        Some(kind @ ("tiff" | "bmp")) => Some(kind),
+        _ => None,
+    };
+    let format = match (str_param(p, "format"), picture) {
+        (Some(f), _) => f.to_string(),
+        (None, Some(kind)) => kind.to_string(),
+        (None, None) => writable_format(&path)?.to_string(),
+    };
+    let format = outline_format(&path, &format).to_string();
     let st = s.doc()?;
     let scale = finite_scale(f64_or(p, "scale", 2.0));
     let transparent = bool_or(p, "transparentBackground", false);
-    if transparent && format != "png" {
-        return Err(bad("file.export", format!("a transparent background is for PNG export, not {format}")));
+    if transparent && !matches!(format.as_str(), "png" | "tiff" | "tif") {
+        return Err(bad("file.export", format!("a transparent background is for PNG export (or TIFF), not {format}")));
     }
     match format.as_str() {
-        "png" | "jpeg" | "jpg" => {
+        "png" | "jpeg" | "jpg" | "tiff" | "tif" | "bmp" => {
             let slides: Vec<usize> = match opt_usize_param(p, "slide", "file.export")? {
                 Some(i) => vec![i],
                 None if bool_or(p, "all", false) => (0..st.doc.slides.len()).collect(),
@@ -617,7 +850,10 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
                     *i,
                     &deckcraft_render::RenderOpts { scale, transparent_background: transparent, ..Default::default() },
                 );
-                let bytes = picture_bytes(&img, &format, scale);
+                let bytes = match crate::picture_export::picture_format(&format) {
+                    Some(kind @ ("tiff" | "bmp")) => crate::picture_export::encode(&img, kind, scale)?,
+                    _ => picture_bytes(&img, &format, scale),
+                };
                 let out = if slides.len() == 1 {
                     path.clone()
                 } else {
@@ -655,7 +891,7 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
                 "secondsPerSlide": f64::from(out.delay_cs) / 100.0,
             }))
         }
-        "pptx" | "potx" | "ppsx" | "deckcraft" | "outline" | "txt" | "rtf" => {
+        f if matches!(f, "pptx" | "potx" | "ppsx" | "deckcraft" | "outline" | "txt" | "rtf") || f == ARCHIVE_FORMAT => {
             let bytes = save_bytes(&st.doc, &format)?;
             write_file(&path, &bytes)?;
             Ok(json!({"path": path, "bytes": bytes.len()}))
@@ -836,4 +1072,32 @@ mod tests {
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
+}
+
+/// Reads through the common validated transport callbacks and parses the presentation.
+/// Maps transport failures to the engine error type.
+pub fn read_presentation_file_with<M, R>(path: &str, metadata: M, read: R) -> crate::Result<LoadedFile>
+where
+    M: FnOnce(&str) -> std::result::Result<(bool, u64), String>,
+    R: FnOnce(&str) -> std::result::Result<Vec<u8>, String>,
+{
+    let bytes = crate::io::read_file_with(path, metadata, read).map_err(EngineError::Other)?;
+    loaded_file(path, &bytes)
+}
+
+/// Records the serialized snapshot as the saved state of its originating document.
+/// Leaves later edits dirty and never switches or redirects a closed document.
+pub fn mark_saved_snapshot(s: &mut Session, uid: u64, snapshot: std::sync::Arc<deckcraft_model::Presentation>, path: Option<String>) -> Result<()> {
+    let st = s.docs.iter_mut().find(|d| d.uid == uid).ok_or_else(|| EngineError::Other("the presentation is closed".into()))?;
+    st.saved_doc = snapshot;
+    if path.is_some() {
+        st.path = path;
+    }
+    st.revision += 1;
+    if !st.is_dirty()
+        && let Some(dir) = &s.recovery_dir
+    {
+        crate::recovery::discard(dir, uid);
+    }
+    Ok(())
 }

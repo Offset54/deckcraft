@@ -29,6 +29,7 @@ fn deck() -> Presentation {
                 },
             ],
             shape: None,
+            anchor: None,
         },
         Comment {
             author: "Bob".into(),
@@ -40,6 +41,7 @@ fn deck() -> Presentation {
             resolved: false,
             replies: vec![],
             shape: None,
+            anchor: None,
         },
     ];
     p
@@ -275,4 +277,51 @@ fn every_written_xml_part_binds_its_prefixes() {
         }
     }
     assert!(modern > 0, "the deck should write a modern comments part");
+}
+
+/// Phase 7: a pin attached to a layer keeps its layer and its place in the layer's box through
+/// `.pptx` (`sc:commentPins`), while `p188:pos` keeps its place on the slide for PowerPoint. A pin
+/// naming a shape the file doesn't have, or a garbled extension, reads as an unattached pin.
+#[test]
+fn a_pin_keeps_its_layer_through_pptx() {
+    use deckcraft_geom::Xfrm;
+    use deckcraft_model::{Shape, ShapeId};
+    let mut p = deck();
+    let s = Arc::make_mut(&mut p.slides[0]);
+    s.shapes.push(Shape { id: ShapeId(40), name: "Card".into(), xfrm: Some(Xfrm::new(100.0, 50.0, 200.0, 100.0)), ..Default::default() });
+    s.comments[1].shape = Some(ShapeId(40));
+    s.comments[1].anchor = Some([1.0, 0.25]);
+    s.comments[1].x = 300.0;
+    s.comments[1].y = 75.0;
+    let bytes = deckcraft_pptx::export(&p).expect("export");
+    let slide = part(&bytes, "ppt/slides/slide1.xml");
+    assert!(slide.contains("sc:commentPins") && slide.contains("[[1,40,1.0,0.25]]"), "{slide}");
+    let q = deckcraft_pptx::import(&bytes).expect("import");
+    let c = &q.slides[0].comments;
+    assert_eq!((c[1].shape, c[1].anchor, c[1].x, c[1].y), (Some(ShapeId(40)), Some([1.0, 0.25]), 300.0, 75.0));
+    assert_eq!((c[0].shape, c[0].anchor), (None, None));
+    // Saved again: written once, not twice (the reader doesn't keep it among unknown extensions).
+    let again = deckcraft_pptx::export(&q).expect("export");
+    assert_eq!(part(&again, "ppt/slides/slide1.xml").matches("sc:commentPins").count(), 1);
+
+    // Hostile: an unknown shape, a thread out of range, non-numbers.
+    for data in [r#"[[1,999,1.0,0.25]]"#, r#"[[7,40,1.0,0.25]]"#, r#"[["x",40,1,1]]"#, "not json"] {
+        let slide = slide.replace("[[1,40,1.0,0.25]]", &data.replace('"', "&quot;"));
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).expect("zip");
+        let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).expect("entry");
+            out.start_file(f.name(), zip::write::SimpleFileOptions::default()).expect("start");
+            if f.name() == "ppt/slides/slide1.xml" {
+                std::io::Write::write_all(&mut out, slide.as_bytes()).expect("write");
+            } else {
+                std::io::copy(&mut f, &mut out).expect("copy");
+            }
+        }
+        let q = deckcraft_pptx::import(&out.finish().expect("finish").into_inner()).expect("import");
+        let c = &q.slides[0].comments;
+        assert_eq!(c.len(), 2, "{data}");
+        assert!(c.iter().all(|c| c.shape.is_none() && c.anchor.is_none()), "{data}: {c:?}");
+        assert_eq!((c[1].x, c[1].y), (300.0, 75.0), "{data}");
+    }
 }

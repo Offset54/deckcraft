@@ -5,7 +5,9 @@ use super::opts::{RenderOpts, ShapeState, SlideFields};
 use super::raster::Image;
 use super::slide::{SlidePart, needs_filters, output_size};
 use super::stroke::{arrowheads, head_trims, stroke, trim_ends};
-use super::text_draw::{draw_layout_with, draw_text, line_bounds, preview_empty_bullets, prompt_body, text_transform, text_warp};
+use super::text_draw::{
+    desaturate_layout, draw_animated_layout, draw_text, line_bounds, preview_empty_bullets, prompt_body, text_transform, text_warp,
+};
 use super::*;
 
 pub struct Renderer {
@@ -174,11 +176,46 @@ impl Renderer {
         let f = Frame { pres, opts, fields: Self::fields(pres, index, opts) };
         if let Some(rctx) = Ctx::for_slide(pres, slide) {
             self.backdrop(&mut ctx, &f, &rctx, slide, view);
-            for s in &slide.shapes {
+            // Threaded text: each box draws the part of its thread that falls in it.
+            let flowed = crate::thread::flow_slide(&rctx, slide, opts.editing_text);
+            let shapes = &flowed.as_ref().unwrap_or(slide).shapes;
+            for (i, s) in shapes.iter().enumerate() {
+                if let Some(r) = s.effects.as_ref().and_then(|e| deckcraft_model::style::blur_radius(e.background_blur))
+                    && !(s.hidden && !opts.show_hidden)
+                {
+                    self.background_blur(&mut ctx, &f, &rctx, slide, shapes.get(..i).unwrap_or(&[]), s, view, r);
+                }
                 self.shape(&mut ctx, &f, &rctx, s, view, 0);
             }
         }
         self.finish(ctx, w, h)
+    }
+
+    /// SlideCraft background blur behind top-level shape `s`: the slide's backdrop and the shapes
+    /// before it (`below`), drawn again blurred inside `s`'s outline. The shape is then drawn over
+    /// it as usual, so a see-through fill shows frosted glass.
+    #[allow(clippy::too_many_arguments)]
+    fn background_blur(&mut self, ctx: &mut RenderContext, f: &Frame, rctx: &Ctx, slide: &Slide, below: &[Shape], s: &Shape, view: Affine, r: f64) {
+        let x = resolve::xfrm(rctx, s);
+        if !x.is_finite() {
+            return;
+        }
+        let m = view * x.affine();
+        let geo = shape_geometry(s, x.w, x.h);
+        if !drawable(&geo, m, x.w, x.h) {
+            return;
+        }
+        let clip = geo.outline();
+        ctx.set_transform(m);
+        ctx.push_layer(Some(&clip), None, None, None, None);
+        ctx.set_transform(Affine::IDENTITY);
+        ctx.push_layer(None, None, None, None, Some(blur(r / 2.0 * scale_of(view))));
+        self.backdrop(ctx, f, rctx, slide, view);
+        for b in below {
+            self.shape(ctx, f, rctx, b, view, 0);
+        }
+        ctx.pop_layer();
+        ctx.pop_layer();
     }
 
     pub(crate) fn slide_part(&mut self, pres: &Presentation, slide: &Slide, index: usize, part: SlidePart, opts: &RenderOpts) -> Image {
@@ -195,7 +232,8 @@ impl Renderer {
                     // Shapes filled with the background (`useBgFill`) still show it.
                     let (fill, ph) = resolve::background(&rctx, Some(slide));
                     self.bg = Some((fill, ph, view));
-                    for s in &slide.shapes {
+                    let flowed = crate::thread::flow_slide(&rctx, slide, opts.editing_text);
+                    for s in &flowed.as_ref().unwrap_or(slide).shapes {
                         self.shape(&mut ctx, &f, &rctx, s, view, 0);
                     }
                 }
@@ -368,17 +406,7 @@ impl Renderer {
     /// insets and font sizes stay in points; otherwise `w`, `h` and `m` themselves.
     fn text_space(&self, m: Affine, depth: usize, w: f64, h: f64) -> (f64, f64, Affine) {
         let (_, rel) = self.line_space(m, depth);
-        let c = rel.as_coeffs();
-        let (sx, sy) = (c[0].hypot(c[1]), c[2].hypot(c[3]));
-        let ok = |k: f64| k.is_finite() && k > 1e-9;
-        if depth == 0 || !ok(sx) || !ok(sy) || ((sx - 1.0).abs() < 1e-9 && (sy - 1.0).abs() < 1e-9) {
-            return (w, h, m);
-        }
-        let (tw, th) = (w * sx, h * sy);
-        if !tw.is_finite() || !th.is_finite() {
-            return (w, h, m);
-        }
-        (tw, th, m * Affine::scale_non_uniform(1.0 / sx, 1.0 / sy))
+        crate::placed::text_space(rel, m, depth, w, h)
     }
 
     /// A shape's geometry in its own `w` × `h` space, built at its size on the slide: inside a
@@ -455,7 +483,28 @@ impl Renderer {
             let clip = st.clip.map(|[l, t, r, b]| Rect::new(l * x.w, t * x.h, r * x.w, b * x.h).to_path(0.1));
             ctx.push_layer(clip.as_ref(), None, Some(st.opacity.clamp(0.0, 1.0) as f32), None, None);
         }
+        // SlideCraft layer blur: everything the shape draws, blurred.
+        let layer_blur = s.effects.as_ref().and_then(|e| deckcraft_model::style::blur_radius(e.layer_blur));
+        if let Some(r) = layer_blur {
+            ctx.set_transform(Affine::IDENTITY);
+            ctx.push_layer(None, None, None, None, Some(blur(r / 2.0 * scale_of(m))));
+        }
         match &s.kind {
+            // SlideCraft editable boolean: drawn as the one shape its members make (its `geom`).
+            ShapeKind::Group { .. } if s.boolean.is_some() => {
+                let flat = Shape {
+                    id: s.id,
+                    xfrm: Some(x),
+                    kind: ShapeKind::Shape,
+                    geom: s.geom.clone(),
+                    fill: s.fill.clone(),
+                    line: s.line.clone(),
+                    effects: s.effects.clone(),
+                    style: s.style.clone(),
+                    ..Default::default()
+                };
+                self.geometry_shape(ctx, f, rctx, &flat, m, x.w, x.h, &st, depth);
+            }
             ShapeKind::Group { children, child } => {
                 let ch = Rect::new(child.x, child.y, child.x + child.w, child.y + child.h);
                 let gm = parent * deckcraft_geom::group_child_affine(&x, ch);
@@ -466,10 +515,25 @@ impl Renderer {
                     Some(fl) => Some((paint::tiled_per_point(fl, self.per_point_xy(m, depth)).into_owned(), m, Rect::new(0.0, 0.0, x.w, x.h))),
                 };
                 let outer = std::mem::replace(&mut self.group_fill, own);
+                // SlideCraft frame: its own box is drawn (fill, outline, effects, corner radius)
+                // behind its members, which it may clip.
+                let frame_clip = match s.frame {
+                    Some(fr) => {
+                        let bg = frame_background(s, &x, &fr);
+                        self.shape_at(ctx, f, rctx, &bg, parent, depth);
+                        fr.clip.then(|| kurbo::RoundedRect::new(0.0, 0.0, x.w, x.h, fr.radius(x.w, x.h)).to_path(0.1))
+                    }
+                    None => None,
+                };
+                if let Some(clip) = &frame_clip {
+                    ctx.set_transform(m);
+                    ctx.push_layer(Some(clip), None, None, None, None);
+                }
                 // A group's outer shadow is cast by everything in it, as PowerPoint draws it: the
                 // children drawn once more under the shadow's offset, scale and skew, recoloured to
-                // the shadow colour and blurred, below the group.
+                // the shadow colour and blurred, below the group. A frame's box casts its own.
                 if !self.in_shadow_pass
+                    && s.frame.is_none()
                     && let Some(sh) = s.effects.as_ref().and_then(|e| e.outer_shadow.as_ref())
                 {
                     let c = rctx.color(&sh.color, None);
@@ -499,6 +563,9 @@ impl Renderer {
                 }
                 for c in children {
                     self.shape(ctx, f, rctx, c, gm, depth + 1);
+                }
+                if frame_clip.is_some() {
+                    ctx.pop_layer();
                 }
                 self.group_fill = outer;
             }
@@ -556,6 +623,9 @@ impl Renderer {
                 }
             }
             _ => self.geometry_shape(ctx, f, rctx, s, m, x.w, x.h, &st, depth),
+        }
+        if layer_blur.is_some() {
+            ctx.pop_layer();
         }
         if layered {
             ctx.pop_layer();
@@ -655,6 +725,9 @@ impl Renderer {
         self.draw_contour(ctx, &d, pt);
         self.draw_fill(ctx, &d);
         self.draw_fill_overlay(ctx, &d);
+        if let Some(n) = d.effects.as_ref().and_then(|e| e.noise).filter(|n| n.is_finite() && *n > 0.0) {
+            crate::pattern::noise(ctx, n.min(1.0), &d.outline, d.m);
+        }
         self.draw_bevel(ctx, &d, pt);
         self.draw_outline(ctx, &d);
         if let Some(r) = soft {
@@ -1102,6 +1175,7 @@ impl Renderer {
                 if editing {
                     preview_empty_bullets(&mut l);
                 }
+                desaturate_layout(&mut l, st, rctx);
                 let tm = text_transform(m, tr, l.rotation);
                 for b in l.lines.iter().filter_map(line_bounds) {
                     // Glyphs reach a little past their carets and line box (italics, swashes).
@@ -1110,7 +1184,7 @@ impl Renderer {
                 }
                 match text_warp(rctx, s, tr).filter(|_| l.rotation == 0.0) {
                     Some(w) => warp::draw(ctx, &l, tr, m, &st.paras, &w),
-                    None => draw_layout_with(ctx, &l, tr, m, &st.paras),
+                    None => draw_animated_layout(ctx, &l, tr, m, &st.paras, st.text_desaturation),
                 }
             } else if f.opts.edit && s.ph.is_some() {
                 let kind = s.ph_type().unwrap_or(PhType::Body);
@@ -1275,4 +1349,23 @@ impl Renderer {
             ctx.pop_layer();
         }
     }
+}
+
+/// The box a SlideCraft frame draws behind its members: a (rounded) rectangle with the frame's
+/// fill, outline and effects. No fill or outline set means none (a frame is see-through until
+/// it is given a fill).
+pub(crate) fn frame_background(s: &Shape, x: &deckcraft_geom::Xfrm, fr: &deckcraft_model::canvas::Frame) -> Shape {
+    let r = fr.radius(x.w, x.h);
+    let short = x.w.abs().min(x.h.abs());
+    let geom = if r > 0.0 && short > 0.0 {
+        Geom::Preset { name: "roundRect".into(), adj: vec![(r / short * 100_000.0).clamp(0.0, 50_000.0)] }
+    } else {
+        Geom::preset("rect")
+    };
+    let fill = match &s.fill {
+        Some(Fill::Group) | None => Some(Fill::None),
+        Some(f) => Some(f.clone()),
+    };
+    let line = Some(s.line.clone().unwrap_or(Line { fill: Some(Fill::None), ..Default::default() }));
+    Shape { id: s.id, xfrm: Some(*x), kind: ShapeKind::Shape, geom, fill, line, effects: s.effects.clone(), ..Default::default() }
 }

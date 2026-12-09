@@ -47,11 +47,23 @@ OUT-t0.250.png and so on. Prints each image's path, size, transition and time.
   deckcraft-cli render-transition deck.deckcraft --slide 1 --t 0.25,0.5,0.75 fade.png",
     },
     Subcommand {
+        name: "inspect",
+        usage: "inspect FILE",
+        summary: "say what a native file is, and print an archive's manifest, without opening it",
+        details: "Reads FILE without opening its document and prints JSON: whether it is a SlideCraft archive
+(.slidecraft) or a DeckCraft package (.deckcraft, or a .slidecraft saved before the archive), its
+format version, whether opening it migrates it, and an archive's manifest: the generator, how many
+slides, layouts, media and chart parts it holds, and which SlideCraft features it uses (variables,
+components, auto layout, Smart Animate, interactions…). The format is in docs/slidecraft-format.md.
+
+  deckcraft-cli inspect deck.slidecraft",
+    },
+    Subcommand {
         name: "convert",
         usage: "convert IN OUT",
         summary: "save a presentation in the format OUT's extension names",
-        details: "Opens IN (.deckcraft or .pptx) and writes it to OUT, in the format OUT's extension names:
-.deckcraft, .pptx, .pdf, .txt or .md for the outline, .png or .jpg for the first slide, .gif for an
+        details: "Opens IN (.slidecraft, .deckcraft or .pptx) and writes it to OUT, in the format OUT's extension
+names: .slidecraft (the native archive), .deckcraft (the DeckCraft package), .pptx, .pdf, .txt or .md for the outline, .png or .jpg for the first slide, .gif for an
 animated GIF with one frame per slide. Other extensions are refused. Prints OUT.
 
   deckcraft-cli convert deck.deckcraft deck.pptx",
@@ -125,43 +137,68 @@ calls it.
     },
     Subcommand {
         name: "app",
-        usage: "app [--port PORT] COMMAND [PARAMS] | --method METHOD [PARAMS]",
-        summary: "run a command in the DeckCraft app started with --control",
-        details: "Sends one request to the DeckCraft app started with `deckcraft --control PORT` (port 7979 by default)
+        usage: "app [--port PORT] [--control-token TOKEN | --control-token-file PATH] (COMMAND [PARAMS] | --method METHOD [PARAMS])",
+        summary: "run a command in the SlideCraft app started with --control",
+        details: "Sends one request to the SlideCraft app started with `deckcraft --control PORT` (port 7979 by default)
 and prints its answer as JSON. COMMAND [PARAMS] runs a command, as run --cmd does; --method METHOD
 [PARAMS] calls a control-channel method such as ui.screenshot. PARAMS is a JSON object.
 
-  deckcraft-cli app shape.insert '{\"preset\":\"star5\",\"rect\":[100,100,200,200]}'
-  deckcraft-cli app --method ui.screenshot '{\"path\":\"/tmp/shot.png\"}'",
+Authenticate with the app's per-launch token: --control-token-file PATH reads its token file;
+--control-token TOKEN supplies the token directly. DECKCRAFT_CONTROL_TOKEN and
+DECKCRAFT_CONTROL_TOKEN_FILE supply fallbacks when their corresponding flags are absent.
+Start the app with --control-token-file PATH to have it create or read that file.
+
+  deckcraft-cli app --control-token-file PATH shape.insert '{\"preset\":\"star5\",\"rect\":[100,100,200,200]}'
+  deckcraft-cli app --control-token-file PATH --method ui.screenshot '{\"path\":\"/tmp/shot.png\"}'",
     },
     Subcommand {
         name: "mcp",
-        usage: "mcp [--connect PORT] [--sample] [--automation-read-root DIR]... [--automation-write-root DIR]...",
+        usage: "mcp [--headless] [--when-closed launch|headless|error] [--sample] [--automation-read-root DIR]... [--automation-write-root DIR]... [--image-generator PROGRAM [--image-generator-arg ARG]... [--image-generator-timeout SECONDS]]",
         summary: "serve the commands to an agent over MCP on stdio",
-        details: "Runs a Model Context Protocol server on stdin and stdout. It works on its own presentation without a
-window, or with --connect PORT (or host:port) on the DeckCraft app started with --control PORT.
---sample opens the sample presentation.
+        details: "Runs a Model Context Protocol server on stdin and stdout. Every tool call goes to the open SlideCraft
+window while AI agents may use it (a suite launcher's AI agents switch), found through the
+connection file the window publishes in its settings folder: no port or token to configure, and a
+window opened after the session started is found too. Otherwise the call runs on a presentation
+without a window, and the session stays there, so its documents don't move under the agent: a
+window opened after a call ran without one is not used by that session. While agents may use SlideCraft but it is closed, the choice in Preferences > AI
+Integrations applies (open SlideCraft, work without a window in the agent folders, or an error);
+--when-closed overrides it. Files the open window opens and saves for agents stay in the agent
+folders set there (Documents/SlideCraft/Agents when none is set); the agent_folders tool
+names them. --headless always works without a window. --sample opens the sample presentation
+without a window.
+
+--connect PORT (or host:port; deprecated, removed in a later release) drives the SlideCraft app
+started with --control PORT. It requires the app's per-launch token: --control-token-file PATH
+reads its token file, or --control-token TOKEN supplies it directly. DECKCRAFT_CONTROL_TOKEN and
+DECKCRAFT_CONTROL_TOKEN_FILE supply fallbacks when their corresponding flags are absent.
 
 --automation-read-root DIR and --automation-write-root DIR confine every file the agent's commands read
 (open, pictures, audio, video) and write (save, export, PDF) to those folders, links followed. Repeat either
 flag to grant access to more folders; a root left out grants none of its access. They run the in-process
-server, so they conflict with --connect (a running app is not confined by them).",
+server, so they conflict with --connect (a running app is not confined by them).
+
+--image-generator PROGRAM turns on the image-generation hook (picture.generateFill): the program gets the
+prompt and size as JSON on its input and writes a PNG or JPEG (docs/image-generation.md). Add its arguments
+with --image-generator-arg, one per flag, and its time limit with --image-generator-timeout (default 120 s,
+at most 600). SlideCraft makes no network calls; whatever the program does is your choice. Off without the
+flag; no command turns it on.",
     },
     Subcommand {
         name: "bench",
         usage: "bench (FILE | --sample) [--runs N] [--json]",
         summary: "time opening, drawing, saving and exporting a presentation",
         details: "Times how long FILE, or the sample presentation with --sample, takes to open, to draw each slide, to
-save as .deckcraft and .pptx, to reopen as .pptx and to export as .pdf, and the peak memory. Prints the
-median and slowest of N runs (5 by default, 1 to 1000) as a table, or as JSON with --json.
+save as .deckcraft and .pptx, to reopen as .pptx and to export as .pdf, to move a shape and undo it, and
+to change a theme colour every slide uses, plus the memory one undo step keeps and the peak memory.
+Prints the median and slowest of N runs (5 by default, 1 to 1000) as a table, or as JSON with --json.
 
   deckcraft-cli bench deck.pptx --runs 10",
     },
     Subcommand {
         name: "links",
         usage: "links",
-        summary: "print the DeckCraft community and project links",
-        details: "Prints the DeckCraft community and project links.",
+        summary: "print the SlideCraft project links",
+        details: "Prints the SlideCraft project links: its source and issues, and DeckCraft, the app it is based on.",
     },
     Subcommand { name: "version", usage: "--version", summary: "print the version", details: "Prints the version of deckcraft-cli." },
 ];
@@ -180,7 +217,7 @@ pub fn overview() -> String {
     let list: Vec<String> =
         SUBCOMMANDS.iter().map(|s| format!("  {:<width$}  {}", s.usage.split(' ').next().unwrap_or_default(), s.summary)).collect();
     format!(
-        "deckcraft-cli works on DeckCraft presentations (.deckcraft, .pptx) without a window.
+        "deckcraft-cli works on SlideCraft presentations (.slidecraft, .deckcraft, .pptx) without a window.
 
 {}
 

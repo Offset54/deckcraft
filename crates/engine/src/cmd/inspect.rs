@@ -68,6 +68,8 @@ pub fn shape_summary(ctx: Option<&Ctx>, sh: &Shape, depth: usize) -> Value {
     if let Some(o) = v.as_object_mut() {
         if let Some(p) = &sh.ph {
             o.insert("placeholder".into(), json!(p.kind.xml()));
+            // Which of the layout's placeholders it is (slide.library's slots name them by it).
+            o.insert("placeholderIdx".into(), json!(p.idx));
         }
         if let Some(n) = sh.geom.preset_name()
             && matches!(sh.kind, ShapeKind::Shape | ShapeKind::Connector { .. })

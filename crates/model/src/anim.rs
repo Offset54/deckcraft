@@ -52,6 +52,7 @@ impl Default for Transition {
 pub static TRANSITIONS: &[(&str, &str, &str, u32, &[&str])] = &[
     ("none", "None", "Subtle", 0, &[]),
     ("morph", "Morph", "Subtle", 2000, &["objects", "words", "characters"]),
+    ("smartAnimate", "Smart Animate", "Subtle", 800, &["easeInOut", "easeOut", "easeIn", "linear", "bouncy"]),
     ("fade", "Fade", "Subtle", 700, &["smoothly", "throughBlack"]),
     ("push", "Push", "Subtle", 1000, &["u", "d", "l", "r"]),
     ("wipe", "Wipe", "Subtle", 1000, &["r", "l", "u", "d", "ru", "lu", "rd", "ld"]),
@@ -179,6 +180,13 @@ pub fn transition_option_label(kind: &str, option: &str) -> String {
         ("flythrough", o) => {
             format!("{}{}", if o.starts_with("out") { "Out" } else { "In" }, if o.ends_with("Bounce") { " with Bounce" } else { "" })
         }
+        ("smartAnimate", o) => match o {
+            "easeOut" => "Ease Out".into(),
+            "easeIn" => "Ease In".into(),
+            "linear" => "Linear".into(),
+            "bouncy" => "Bouncy".into(),
+            _ => "Ease In and Out".into(),
+        },
         ("morph", o) => match o {
             "words" => "Words".into(),
             "characters" => "Characters".into(),

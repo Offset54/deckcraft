@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::backend::Backend;
-use crate::headless::NEEDS_APP;
+use crate::headless::NEEDS_WINDOW;
 
 /// The result of `tools/call`: MCP content blocks plus the `isError` flag.
 #[derive(Clone, Debug, PartialEq)]
@@ -60,7 +60,13 @@ fn tool(name: &str, title: &str, desc: &str, schema: Value, read_only: bool) -> 
     json!({"name": name, "title": title, "description": desc, "inputSchema": schema, "annotations": {"title": title, "readOnlyHint": read_only, "openWorldHint": false}})
 }
 
-const APP_ONLY: &str = " Desktop app only (`deckcraft-cli mcp --connect PORT`).";
+/// The `agent_folders` tool's description: the suite's own words on the desktop.
+#[cfg(not(target_arch = "wasm32"))]
+const FOLDERS_DESCRIPTION: &str = craft::control::agents::FOLDERS_TOOL_DESCRIPTION;
+#[cfg(target_arch = "wasm32")]
+const FOLDERS_DESCRIPTION: &str = "Where this session opens and saves files for agents (read_folder, write_folder; null for none).";
+
+const APP_ONLY: &str = concat!(" Needs the open ", deckcraft_engine::model::product_name!(), " window (AI agents allowed for it).");
 
 pub fn tool_definitions() -> Vec<Value> {
     vec![
@@ -115,22 +121,24 @@ pub fn tool_definitions() -> Vec<Value> {
         tool(
             "export",
             "Export",
-            "Export slides: png/jpeg (one slide, or all with all:true), pptx, deckcraft, outline text, pdf (slides, notes pages or handouts), or an animated gif of the deck (one frame per slide).",
+            "Export slides: png/jpeg (one slide, or all with all:true), pptx, slidecraft (the native archive), deckcraft (the DeckCraft package), outline text (outline, or txt with CRLF), pdf (slides, notes pages or handouts), or an animated gif of the deck (one frame per slide).",
             obj(
                 json!({
                     "path": string("Output path"),
-                    "format": {"type": "string", "enum": ["png", "jpeg", "pptx", "deckcraft", "outline", "rtf", "pdf", "gif"], "description": "Output format (default: from the path's extension)"},
+                    "format": {"type": "string", "enum": ["png", "jpeg", "pptx", "slidecraft", "deckcraft", "outline", "txt", "rtf", "pdf", "gif"], "description": "Output format (default: from the path's extension)"},
                     "slide": int("Slide index for images"),
                     "all": boolean("All slides (images)"),
                     "scale": num("Pixels per point for images (default 2)"),
                     "layout": {"type": "string", "enum": ["slides", "notes", "handouts"], "description": "PDF page layout (default slides)"},
-                    "perPage": {"type": "integer", "enum": [1, 2, 3, 4, 6, 9], "description": "PDF handouts: slides per page (default 6)"},
+                    "perPage": {"type": "integer", "description": "PDF handouts: slides per page (1, 2, 3, 4, 6 or 9; default 6)"},
                     "dpi": num("PDF: raster resolution of slide artwork, 36-600 (default 200)"),
                     "slides": {"type": "array", "items": {"type": "integer", "minimum": 0}, "description": "PDF and GIF: slide indices to export, in order (default all)"},
                     "includeHidden": boolean("PDF and GIF: include hidden slides (default false)"),
                     "textLayer": boolean("PDF: invisible text layer for search, select and copy (default true)"),
                     "frame": boolean("PDF notes/handouts: thin frame around each slide (default true)"),
                     "paper": {"type": "string", "enum": ["letter", "a4", "legal", "a3"], "description": "PDF notes/handouts: paper size (default letter)"},
+                    "standard": {"type": "string", "enum": ["none", "pdfx4", "pdfa2b"], "description": "PDF: none (screen), pdfx4 (PDF/X-4 for print: CMYK output intent, trim boxes) or pdfa2b (PDF/A-2b for archiving)"},
+                    "created": int("PDF/X and PDF/A: the creation date to record, Unix seconds (default now)"),
                     "orientation": {"type": "string", "enum": ["portrait", "landscape"], "description": "PDF notes/handouts: page orientation (default portrait)"},
                     "width": {
                         "oneOf": [
@@ -159,6 +167,23 @@ pub fn tool_definitions() -> Vec<Value> {
             "One slide's shapes with ids, kinds, boxes [x,y,w,h], placeholder types, text, fills, tables, charts; plus background, transition, animations, notes.",
             obj(json!({"index": int("Slide index (default: current)")}), &[]),
             true,
+        ),
+        tool(
+            "make_deck",
+            "Make a deck from an outline",
+            "Build a deck from an outline, through SlideCraft's commands only: a library layout for each slide (picked by what it holds, or named), its placeholders filled (empty ones removed), the theme and mode as variables, pictures placed (and generated when the user set up an image generator), loose pictures lined up with Tidy, overflowing text shrunk to fit, notes, then previews. The outline is Markdown (`# Deck title`, `## Slide title {layout=quote}`, `- bullet`, `- 92% — label`, `### Card` + text, `> quote`, `— Name`, `![picture prompt](x)`, `Notes:`, and `Theme:` / `Mode:` lines before the first heading) or JSON ({theme?, mode?, slides: [{layout?, title, subtitle?, kicker?, bullets?, items?: [{heading, body}], stats?: [{value, label}], quote?, attribution?, images?: [prompt], notes?}]}). Returns what each slide got and a preview of each.",
+            obj(
+                json!({
+                    "outline": {"description": "Markdown text, or the JSON outline object"},
+                    "theme": string("Built-in theme (overrides the outline's)"),
+                    "mode": string("Light or Dark (overrides the outline's)"),
+                    "new": boolean("Start a new presentation (default true); false adds the slides after the open deck's"),
+                    "previews": num("Preview scale (default 0.5; 0 for none)"),
+                    "save": string("Save the deck here when done")
+                }),
+                &["outline"],
+            ),
+            false,
         ),
         tool(
             "render_slide",
@@ -279,7 +304,7 @@ pub fn tool_definitions() -> Vec<Value> {
             obj(json!({"text": string("Text")}), &["text"]),
             false,
         ),
-        tool("screenshot", "Screenshot", &format!("Screenshot of the whole DeckCraft window (UI included).{APP_ONLY}"), obj(json!({}), &[]), true),
+        tool("screenshot", "Screenshot", &format!("Screenshot of the whole SlideCraft window (UI included).{APP_ONLY}"), obj(json!({}), &[]), true),
         tool(
             "call_app",
             "Call app method",
@@ -287,6 +312,7 @@ pub fn tool_definitions() -> Vec<Value> {
             obj(json!({"method": string("Method"), "params": {"type": "object"}}), &["method"]),
             false,
         ),
+        tool("agent_folders", "Agent folders", FOLDERS_DESCRIPTION, obj(json!({}), &[]), true),
     ]
 }
 
@@ -398,6 +424,7 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, a: &Value) -> ToolResult {
         "export" => wrap(exec(b, "file.export", a)),
         "inspect_document" => wrap(b.call("document.inspect", json!({}))),
         "inspect_slide" => wrap(exec(b, "slide.inspect", a)),
+        "make_deck" => make_deck(b, &a),
         "render_slide" => match b.call("ui.render", a.clone()) {
             Ok(v) => match v.get("png").and_then(Value::as_str) {
                 Some(png) => {
@@ -476,15 +503,15 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, a: &Value) -> ToolResult {
         "key" => {
             let mut p = a.get("mods").cloned().filter(Value::is_object).unwrap_or(json!({}));
             p["key"] = a.get("key").cloned().unwrap_or_default();
-            wrap(b.call("ui.key", p))
+            wrap(b.call("engine.key", p))
         }
-        "type_text" => wrap(b.call("ui.text", a)),
+        "type_text" => wrap(b.call("engine.text", a)),
         "screenshot" => {
             if !b.has_ui() {
-                return ToolResult::error(format!("screenshot: {NEEDS_APP}. Use render_slide to see a slide headlessly."));
+                return ToolResult::error(format!("screenshot: {NEEDS_WINDOW}. Use render_slide to see a slide headlessly."));
             }
-            match b.call("ui.screenshot", json!({"base64": true})) {
-                Ok(v) => match v.get("png").and_then(Value::as_str) {
+            match b.call("ui.screenshot", json!({})) {
+                Ok(v) => match v.get("base64").and_then(Value::as_str) {
                     Some(png) => ToolResult::image(png.to_string(), &json!({"width": v.get("width"), "height": v.get("height")})),
                     None => ToolResult::json(&v),
                 },
@@ -495,6 +522,35 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, a: &Value) -> ToolResult {
             let Some(m) = a.get("method").and_then(Value::as_str) else { return ToolResult::error("missing `method`") };
             wrap(b.call(m, a.get("params").cloned().unwrap_or(json!({}))))
         }
+        "agent_folders" => wrap(b.call(crate::headless::FOLDERS_METHOD, json!({}))),
         other => ToolResult::error(format!("unknown tool `{other}`")),
+    }
+}
+
+/// `make_deck`: the outline built through commands ([`crate::deck_flow`]); the summary as text
+/// first, then one image per slide.
+fn make_deck(b: &mut dyn Backend, a: &Value) -> ToolResult {
+    let mut outline = match crate::deck_flow::Outline::parse(a.get("outline").unwrap_or(&Value::Null)) {
+        Ok(o) => o,
+        Err(e) => return ToolResult::error(e),
+    };
+    if let Some(t) = a.get("theme").and_then(Value::as_str) {
+        outline.theme = Some(t.to_string());
+    }
+    if let Some(m) = a.get("mode").and_then(Value::as_str) {
+        outline.mode = Some(m.to_string());
+    }
+    let opts = crate::deck_flow::Options {
+        new: a.get("new").and_then(Value::as_bool).unwrap_or(true),
+        preview_scale: a.get("previews").and_then(Value::as_f64).filter(|v| v.is_finite()).unwrap_or(0.5).clamp(0.0, 2.0),
+        save: a.get("save").and_then(Value::as_str).map(str::to_string),
+    };
+    match crate::deck_flow::make(b, &outline, &opts) {
+        Ok(made) => {
+            let mut content = vec![json!({"type": "text", "text": serde_json::to_string_pretty(&made.summary).unwrap_or_default()})];
+            content.extend(made.previews.into_iter().map(|(_, png)| json!({"type": "image", "data": png, "mimeType": "image/png"})));
+            ToolResult { content, is_error: false }
+        }
+        Err(e) => ToolResult::error(e),
     }
 }

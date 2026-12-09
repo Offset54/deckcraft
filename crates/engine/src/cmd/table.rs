@@ -1,7 +1,7 @@
 //! Table Design and Table Layout tabs.
 
 use deckcraft_geom::{Affine, Point, Rect};
-use deckcraft_model::{Shape, ShapeKind, Table};
+use deckcraft_model::{Cell, Shape, ShapeKind, Table};
 use serde_json::{Value, json};
 
 use super::{
@@ -24,18 +24,24 @@ pub fn specs() -> Vec<CommandSpec> {
             "rowBelow",
             "table.insertRowBelow"
         )),
-        cmd!("table.insertColumnLeft", "Insert Left", ["Table Layout", "Rows & Columns"], None, "{col?, id?}", has_selection, |s, p| rows_cols(
-            s,
-            p,
-            "colLeft",
-            "table.insertColumnLeft"
-        )),
-        cmd!("table.insertColumnRight", "Insert Right", ["Table Layout", "Rows & Columns"], None, "{col?, id?}", has_selection, |s, p| rows_cols(
-            s,
-            p,
-            "colRight",
-            "table.insertColumnRight"
-        )),
+        cmd!(
+            "table.insertColumnLeft",
+            "Insert Left",
+            ["Table Layout", "Rows & Columns"],
+            None,
+            "{col?, keepWidth?: bool (default false, as in PowerPoint: the table grows by the new column and the other widths stay; true: the other columns shrink in proportion so the table keeps its width), id?} the new column takes the width and cell formatting (fill, margins, anchor, text properties) of the column it is inserted beside",
+            has_selection,
+            |s, p| rows_cols(s, p, "colLeft", "table.insertColumnLeft")
+        ),
+        cmd!(
+            "table.insertColumnRight",
+            "Insert Right",
+            ["Table Layout", "Rows & Columns"],
+            None,
+            "{col?, keepWidth?: bool (default false, as in PowerPoint: the table grows by the new column and the other widths stay; true: the other columns shrink in proportion so the table keeps its width), id?} the new column takes the width and cell formatting (fill, margins, anchor, text properties) of the column it is inserted beside",
+            has_selection,
+            |s, p| rows_cols(s, p, "colRight", "table.insertColumnRight")
+        ),
         cmd!("table.deleteRow", "Delete Rows", ["Table Layout", "Rows & Columns"], None, "{row?, id?}", has_selection, |s, p| rows_cols(
             s,
             p,
@@ -145,7 +151,112 @@ pub fn specs() -> Vec<CommandSpec> {
             erase_line
         ),
         cmd!(noundo "table.selectCells", "Select Cells", [], None, "{from: [r,c], to: [r,c], id?}", has_selection, select_cells),
+        cmd!(
+            "table.columnFormat",
+            "Column Format",
+            ["Table Layout", "Alignment"],
+            None,
+            "{col?: index (default: the selected cell's column), align?: left|center|right|justify or null, decimal?: bool (numbers line up on their decimal point), style?: paragraph style id or null (style.list), id?} — for the column's cells below the header row; a cell's own settings win → the column's {align, decimal, style}",
+            has_selection,
+            column_format
+        ),
+        cmd!(
+            "table.headerStyle",
+            "Header Row Style",
+            ["Table Design", "Table Style Options"],
+            None,
+            "{style: paragraph style id or null, id?} — the paragraph style of the header row's cells (with Header Row on)",
+            has_selection,
+            header_style
+        ),
     ]
+}
+
+fn paragraph_style_param(s: &Session, p: &Value, cmd: &str) -> Result<Option<Option<String>>> {
+    match p.get("style") {
+        None => Ok(None),
+        Some(Value::Null) => Ok(Some(None)),
+        Some(v) => {
+            let id = v.as_str().ok_or_else(|| bad(cmd, "`style` must be a style id or null"))?;
+            match s.doc()?.doc.text_style(id) {
+                Some(st) if st.kind == deckcraft_model::text_style::TextStyleKind::Paragraph => Ok(Some(Some(id.to_string()))),
+                Some(_) => Err(bad(cmd, format!("`{id}` is a character style"))),
+                None => Err(bad(cmd, format!("no style `{id}` (see style.list)"))),
+            }
+        }
+    }
+}
+
+fn column_format(s: &mut Session, p: &Value) -> Result<Value> {
+    const CMD: &str = "table.columnFormat";
+    use deckcraft_model::text::Align;
+    let (_, col) = at(s, p, CMD)?;
+    let col = col.value();
+    let align = match p.get("align") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(v) => Some(Some(match v.as_str() {
+            Some("left") => Align::Left,
+            Some("center") => Align::Center,
+            Some("right") => Align::Right,
+            Some("justify") => Align::Justify,
+            _ => return Err(bad(CMD, "`align` must be left, center, right, justify or null")),
+        })),
+    };
+    let decimal = match p.get("decimal") {
+        None => None,
+        Some(v) => Some(v.as_bool().ok_or_else(|| bad(CMD, "`decimal` must be a bool"))?),
+    };
+    let style = paragraph_style_param(s, p, CMD)?;
+    if align.is_none() && decimal.is_none() && style.is_none() {
+        return Err(bad(CMD, "give align, decimal or style"));
+    }
+    with_table(s, p, CMD, move |t| {
+        if col >= t.cols.len() {
+            return Err(bad(CMD, format!("no column {col}")));
+        }
+        if t.col_formats.len() <= col {
+            t.col_formats.resize_with(col + 1, Default::default);
+        }
+        if let Some(f) = t.col_formats.get_mut(col) {
+            if let Some(a) = align {
+                f.align = a;
+            }
+            if let Some(d) = decimal {
+                f.decimal = d;
+            }
+            if let Some(st) = &style {
+                f.style.clone_from(st);
+            }
+        }
+        Ok(())
+    })?;
+    let f = current_table(s, p).and_then(|t| t.col_formats.get(col).cloned()).unwrap_or_default();
+    Ok(json!({"align": f.align.map(|a| a.xml()), "decimal": f.decimal, "style": f.style}))
+}
+
+fn header_style(s: &mut Session, p: &Value) -> Result<Value> {
+    const CMD: &str = "table.headerStyle";
+    let style = paragraph_style_param(s, p, CMD)?.ok_or_else(|| bad(CMD, "missing `style`"))?;
+    with_table(s, p, CMD, move |t| {
+        t.header_style.clone_from(&style);
+        Ok(())
+    })
+}
+
+/// The table a table command acts on, as it is now.
+fn current_table(s: &Session, p: &Value) -> Option<Table> {
+    let st = s.doc().ok()?;
+    let id = id_param(p, "id", "table")
+        .ok()
+        .flatten()
+        .or_else(|| st.selection.text.as_ref().filter(|t| t.cell.is_some()).map(|t| t.shape))
+        .or(st.selection.cells.map(|c| c.0))
+        .or_else(|| st.selection.shapes.first().copied())?;
+    match &st.shape(id)?.kind {
+        ShapeKind::Table(t) => Some(t.clone()),
+        _ => None,
+    }
 }
 
 /// Narrowest a column gets when its border is dragged (points).
@@ -261,12 +372,31 @@ fn cell_param(p: &Value, key: &str, cmd: &str) -> Result<Option<(usize, usize)>>
     }
 }
 
-/// The table's row/col to act on: params, the edited cell, or the selected cells.
-/// A present but invalid `row`/`col` is an error; only an absent one falls back.
-fn at(s: &Session, p: &Value, cmd: &str) -> Result<(usize, usize)> {
+enum TableIndex {
+    Explicit(usize),
+    Selected(usize),
+    Default,
+}
+
+impl TableIndex {
+    fn value(&self) -> usize {
+        match *self {
+            Self::Explicit(i) | Self::Selected(i) => i,
+            Self::Default => 0,
+        }
+    }
+}
+
+/// Resolve each axis from its parameter, the edited or selected cell, then index zero.
+/// Invalid parameters are rejected before any fallback.
+fn at(s: &Session, p: &Value, cmd: &str) -> Result<(TableIndex, TableIndex)> {
     let st = s.active();
     let cell = st.and_then(|d| d.selection.text.as_ref().and_then(|t| t.cell)).or_else(|| st.and_then(|d| d.selection.cells.map(|c| c.1)));
-    Ok((opt_usize_param(p, "row", cmd)?.or(cell.map(|c| c.0)).unwrap_or(0), opt_usize_param(p, "col", cmd)?.or(cell.map(|c| c.1)).unwrap_or(0)))
+    let resolve = |key, selected: Option<usize>| -> Result<TableIndex> {
+        let explicit = opt_usize_param(p, key, cmd)?;
+        Ok(explicit.map(TableIndex::Explicit).or(selected.map(TableIndex::Selected)).unwrap_or(TableIndex::Default))
+    };
+    Ok((resolve("row", cell.map(|c| c.0))?, resolve("col", cell.map(|c| c.1))?))
 }
 
 fn with_table(s: &mut Session, p: &Value, cmd: &str, f: impl Fn(&mut Table) -> Result<()>) -> Result<Value> {
@@ -286,6 +416,12 @@ fn with_table(s: &mut Session, p: &Value, cmd: &str, f: impl Fn(&mut Table) -> R
     };
     let r = edit_shapes(s, &json!({"id": id}), cmd, |sh| match &mut sh.kind {
         ShapeKind::Table(t) => {
+            // Edits walk the grid: bound it first (a loaded table need not be normalized yet).
+            // An over-cap table is refused, not trimmed: a trim would delete rows while reporting success.
+            if t.over_cap() {
+                return Err(bad(cmd, format!("the table is larger than {} cells; edit refused", deckcraft_model::table::MAX_CELLS)));
+            }
+            t.normalize();
             f(t)?;
             t.normalize();
             let (w, h) = (t.width(), t.height());
@@ -316,13 +452,30 @@ fn with_table(s: &mut Session, p: &Value, cmd: &str, f: impl Fn(&mut Table) -> R
 
 fn rows_cols(s: &mut Session, p: &Value, op: &str, name: &'static str) -> Result<Value> {
     let (r, c) = at(s, p, name)?;
+    let (r, c) = (r.value(), c.value());
+    // Absent: the table grows, as in PowerPoint; present, it must be a bool, so a mistyped value is refused
+    // rather than silently taken as the default.
+    let keep_width = match (op, p.get("keepWidth")) {
+        (_, None) | (_, Some(Value::Null)) => false,
+        (_, Some(Value::Bool(b))) => *b,
+        ("colLeft", Some(_)) => return Err(bad("table.insertColumnLeft", "`keepWidth` must be true or false")),
+        ("colRight", Some(_)) => return Err(bad("table.insertColumnRight", "`keepWidth` must be true or false")),
+        _ => false,
+    };
     let op = op.to_string();
     with_table(s, p, name, move |t| {
         match op.as_str() {
-            "rowAbove" => t.insert_row(r),
-            "rowBelow" => t.insert_row(r.saturating_add(1)),
-            "colLeft" => t.insert_col(c),
-            "colRight" => t.insert_col(c.saturating_add(1)),
+            "rowAbove" | "rowBelow" | "colLeft" | "colRight" => {
+                let ok = match op.as_str() {
+                    "rowAbove" => t.insert_row(r),
+                    "rowBelow" => t.insert_row(r.saturating_add(1)),
+                    "colLeft" => insert_col_like(t, c, c, keep_width),
+                    _ => insert_col_like(t, c.saturating_add(1), c, keep_width),
+                };
+                if !ok {
+                    return Err(bad(name, format!("the table is at its {}-cell limit", deckcraft_model::table::MAX_CELLS)));
+                }
+            }
             "delRow" => {
                 if !t.delete_row(r) {
                     return Err(bad(name, "can't delete the last row"));
@@ -336,6 +489,90 @@ fn rows_cols(s: &mut Session, p: &Value, op: &str, name: &'static str) -> Result
         }
         Ok(())
     })
+}
+
+/// Insert a column before `at` that looks like column `neighbour` (the one it is inserted beside):
+/// its width, and in every row the neighbour cell's explicit formatting with no text. With
+/// `keep_width` the columns then shrink in proportion so the table keeps its total width;
+/// otherwise (PowerPoint's behaviour) the table grows by the new column and the widths stay.
+/// Returns false, leaving the table as it was, when the column would take it past the cell limit.
+fn insert_col_like(t: &mut Table, at: usize, neighbour: usize, keep_width: bool) -> bool {
+    let total = t.width();
+    let neighbour = neighbour.min(t.cols.len().saturating_sub(1));
+    let w = t.cols.get(neighbour).copied();
+    // A neighbour covered by a merge (horizontally or vertically) is formatted as its anchor, which is what shows.
+    let covered = |r: usize, c: usize| t.rows.get(r).and_then(|row| row.cells.get(c)).is_some_and(|x| x.h_merge || x.v_merge);
+    let templates: Vec<Option<Cell>> = (0..t.rows.len())
+        .map(|r0| {
+            let (mut r, mut n) = (r0, neighbour);
+            while covered(r, n) {
+                let cell = &t.rows[r].cells[n];
+                if cell.h_merge && n > 0 {
+                    n -= 1;
+                } else if cell.v_merge && r > 0 {
+                    r -= 1;
+                } else {
+                    break;
+                }
+            }
+            // Only the formatting is kept: the anchor's text is not copied once per covered row.
+            t.rows[r].cells.get(n).map(|src| {
+                let mut tpl = Cell::new("");
+                copy_cell_format(&mut tpl, src);
+                tpl
+            })
+        })
+        .collect();
+    if !t.insert_col(at) {
+        return false;
+    }
+    let at = at.min(t.cols.len().saturating_sub(1));
+    if let (Some(w), Some(slot)) = (w, t.cols.get_mut(at)) {
+        *slot = w;
+    }
+    for (row, tpl) in t.rows.iter_mut().zip(templates) {
+        if let (Some(cell), Some(tpl)) = (row.cells.get_mut(at), tpl) {
+            copy_cell_format(cell, &tpl);
+        }
+    }
+    let grown = t.width();
+    if keep_width && total > 1e-9 && grown > 1e-9 {
+        let k = total / grown;
+        for cw in &mut t.cols {
+            *cw *= k;
+        }
+    }
+    true
+}
+
+/// `dst` takes `src`'s formatting (fill, borders, margins, anchor, text direction and the text
+/// properties of its first paragraph, kept on the end mark of an empty paragraph) and keeps its
+/// own spans and merge cover. Hyperlinks are not copied.
+fn copy_cell_format(dst: &mut Cell, src: &Cell) {
+    dst.fill.clone_from(&src.fill);
+    dst.borders.clone_from(&src.borders);
+    dst.diag_down.clone_from(&src.diag_down);
+    dst.diag_up.clone_from(&src.diag_up);
+    dst.margins = src.margins;
+    dst.anchor = src.anchor;
+    dst.vertical = src.vertical;
+    dst.anchor_ctr = src.anchor_ctr;
+    dst.horz_overflow = src.horz_overflow;
+    let para = src.text.paragraphs.first().map(|p0| {
+        let mut end_props = p0.runs.first().map_or_else(|| p0.end_props.clone(), |r| r.props.clone());
+        end_props.link = None;
+        end_props.hover = None;
+        let mut def_props = p0.def_props.clone();
+        def_props.link = None;
+        def_props.hover = None;
+        deckcraft_model::text::Paragraph { level: p0.level, props: p0.props.clone(), runs: vec![], def_props, end_props }
+    });
+    let mut list_style = src.text.list_style.clone();
+    for l in list_style.levels.iter_mut().flatten() {
+        l.run.link = None;
+        l.run.hover = None;
+    }
+    dst.text = deckcraft_model::text::TextBody { body: src.text.body.clone(), list_style, paragraphs: vec![para.unwrap_or_default()] };
 }
 
 fn merge(s: &mut Session, p: &Value) -> Result<Value> {
@@ -353,7 +590,10 @@ fn merge(s: &mut Session, p: &Value) -> Result<Value> {
 fn split(s: &mut Session, p: &Value) -> Result<Value> {
     let cell = match cell_param(p, "cell", "table.split")? {
         Some(c) => c,
-        None => at(s, p, "table.split")?,
+        None => {
+            let (r, c) = at(s, p, "table.split")?;
+            (r.value(), c.value())
+        }
     };
     with_table(s, p, "table.split", move |t| if t.split(cell.0, cell.1) { Ok(()) } else { Err(bad("table.split", "that cell isn't merged")) })
 }
@@ -613,11 +853,27 @@ fn distribute(s: &mut Session, p: &Value, rows: bool) -> Result<Value> {
     })
 }
 
+/// A row or column the table doesn't have is an error, like a malformed index (#2260): checked
+/// inside the edit, so a refused resize changes nothing and adds no undo step.
+fn index_in_table(cmd: &str, key: &str, index: &TableIndex, n: usize, axis: &str) -> Result<usize> {
+    let i = index.value();
+    if i < n {
+        return Ok(i);
+    }
+    let source = match index {
+        TableIndex::Explicit(_) => format!("`{key}` {i}"),
+        TableIndex::Selected(_) => format!("the selected cell's {axis} {i}"),
+        TableIndex::Default => format!("the default {axis} {i}"),
+    };
+    Err(bad(cmd, format!("{source} is out of range: the table has {n} {axis}s")))
+}
+
 fn column_width(s: &mut Session, p: &Value) -> Result<Value> {
     let (_, c) = at(s, p, "table.columnWidth")?;
     let w = f64_param(p, "width").ok_or_else(|| bad("table.columnWidth", "missing `width`"))?.clamp(4.0, 4000.0);
     let keep_total = bool_or(p, "keepTotal", false);
     with_table(s, p, "table.columnWidth", move |t| {
+        let c = index_in_table("table.columnWidth", "col", &c, t.n_cols(), "column")?;
         // Keeping the table's width, the column to the right gives or takes the difference (dragging
         // an inner border). The last column has none: the table gets wider or narrower.
         let pair = t.cols.get(c).zip(t.cols.get(c.saturating_add(1))).map(|(a, b)| a.max(0.0) + b.max(0.0)).filter(|x| x.is_finite());
@@ -646,6 +902,7 @@ fn row_height(s: &mut Session, p: &Value) -> Result<Value> {
     let (r, _) = at(s, p, "table.rowHeight")?;
     let h = f64_param(p, "height").ok_or_else(|| bad("table.rowHeight", "missing `height`"))?.clamp(4.0, 4000.0);
     with_table(s, p, "table.rowHeight", move |t| {
+        let r = index_in_table("table.rowHeight", "row", &r, t.n_rows(), "row")?;
         if let Some(x) = t.rows.get_mut(r) {
             x.height = h;
         }
@@ -810,3 +1067,7 @@ fn erase_line(s: &mut Session, p: &Value) -> Result<Value> {
         if crate::drawtable::erase_at(t, q, tol) { Ok(()) } else { Err(bad("table.eraseLine", "no border to erase there")) }
     })
 }
+
+#[cfg(test)]
+#[path = "table_format_tests.rs"]
+mod format_tests;

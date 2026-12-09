@@ -16,7 +16,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Transition",
             ["Transitions", "Transition to This Slide"],
             None,
-            "{kind: none|morph|fade|push|wipe|split|reveal|cut|randomBar|shape|uncover|cover|flash|… (transition.list), option?, duration?: ms, index?}",
+            "{kind: none|morph|smartAnimate|fade|push|wipe|split|reveal|cut|randomBar|shape|uncover|cover|flash|… (transition.list), option?, duration?: ms, index?}",
             has_slide,
             set
         ),
@@ -40,6 +40,15 @@ pub fn specs() -> Vec<CommandSpec> {
             sound
         ),
         cmd!("transition.applyAll", "Apply To All", ["Transitions", "Timing"], None, "{}", has_slide, apply_all),
+        cmd!(
+            query "transition.smartPairs",
+            "Smart Animate Layers",
+            ["Transitions", "Transition to This Slide"],
+            None,
+            "{index?} → [{a, b, nameA, nameB, depth, by: node|name|content, opened}]: the layers Smart Animate matches between slide index-1 and slide index (the current slide by default)",
+            has_slide,
+            smart_pairs
+        ),
         cmd!(query "transition.list", "Transition Gallery", [], None, "{} → [{id, label, category, duration, options}]", always, list),
     ]
 }
@@ -212,6 +221,22 @@ fn apply_all(s: &mut Session, _p: &Value) -> Result<Value> {
     ok()
 }
 
+fn smart_pairs(s: &mut Session, p: &Value) -> Result<Value> {
+    let st = s.doc()?;
+    let i = opt_usize_param(p, "index", "transition.smartPairs")?.unwrap_or(st.selection.slide);
+    let b = st.doc.slides.get(i).ok_or_else(|| bad("transition.smartPairs", format!("no slide {i}")))?;
+    let Some(a) = i.checked_sub(1).and_then(|j| st.doc.slides.get(j)) else { return Ok(json!([])) };
+    let name = |sl: &deckcraft_model::Slide, id| sl.shape(id).map(|x| x.name.clone()).unwrap_or_default();
+    Ok(Value::Array(
+        deckcraft_anim::smart_pairs(a, b)
+            .into_iter()
+            .map(|x| {
+                json!({"a": x.a.0, "b": x.b.0, "nameA": name(a, x.a), "nameB": name(b, x.b), "depth": x.depth, "by": x.by.as_str(), "opened": x.opened})
+            })
+            .collect(),
+    ))
+}
+
 fn list(_s: &mut Session, _p: &Value) -> Result<Value> {
     Ok(Value::Array(TRANSITIONS.iter().map(|t| json!({"id": t.0, "label": t.1, "category": t.2, "duration": t.3, "options": t.4})).collect()))
 }
@@ -221,6 +246,34 @@ mod tests {
     use serde_json::json;
 
     use crate::Session;
+
+    #[test]
+    fn smart_animate_matches_a_duplicated_slides_layers_inside_frames() {
+        let mut s = Session::with_new();
+        s.execute("slide.new", &json!({"layout": "blank"})).expect("slide");
+        let a = s.execute("shape.insert", &json!({"preset": "rect", "rect": [100, 100, 80, 60]})).expect("a")["id"].as_u64().expect("id");
+        let b = s.execute("shape.insert", &json!({"preset": "ellipse", "rect": [200, 100, 80, 60]})).expect("b")["id"].as_u64().expect("id");
+        let f = s.execute("layout.set", &json!({"ids": [a, b], "flow": "horizontal", "gap": 10})).expect("frame");
+        let fid = f["ids"][0].as_u64().expect("frame id");
+        s.execute("slide.duplicate", &json!({})).expect("dup");
+        // The copy's frame goes vertical: an auto layout state change.
+        let st = s.doc().expect("doc");
+        let copy = st.doc.slides.get(st.selection.slide).expect("copy").clone();
+        let cf = copy.shapes.iter().find(|x| x.node_id() == fid as u32).expect("frame copy").id.0;
+        s.execute("layout.set", &json!({"ids": [cf], "flow": "vertical"})).expect("vertical");
+        s.execute("transition.set", &json!({"kind": "smartAnimate", "option": "bouncy"})).expect("smart");
+        let pairs = s.execute("transition.smartPairs", &json!({})).expect("pairs");
+        let list = pairs.as_array().expect("array");
+        assert!(list.iter().any(|p| p["a"] == fid && p["opened"] == true), "{pairs}");
+        let members: Vec<_> = list.iter().filter(|p| p["depth"] == 1 && p["by"] == "node").collect();
+        assert_eq!(members.len(), 2, "{pairs}");
+        assert!(members.iter().any(|p| p["a"] == a) && members.iter().any(|p| p["a"] == b));
+        // Ids on the copy are new; nodes point back at the source.
+        assert!(list.iter().all(|p| p["a"] != p["b"]));
+        let first = s.execute("transition.smartPairs", &json!({"index": 0})).expect("first");
+        assert_eq!(first, json!([]));
+        assert!(s.execute("transition.smartPairs", &json!({"index": 99})).is_err());
+    }
 
     #[test]
     fn invalid_index_params_are_rejected_not_defaulted_to_selection() {

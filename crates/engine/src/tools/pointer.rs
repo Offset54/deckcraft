@@ -14,6 +14,14 @@ impl Session {
 
     /// What's under `p` on the current slide.
     pub fn hit_test(&self, p: Point, tol: f64) -> Option<Hit> {
+        self.hit_test_with_transform(p, tol, true)
+    }
+
+    fn hit_test_with_transform(&self, p: Point, tol: f64, transform: bool) -> Option<Hit> {
+        // In crop mode, the picture's crop handles come first.
+        if let Some(h) = self.hit_crop(p, tol) {
+            return Some(h);
+        }
         let st = self.active()?;
         // In Edit Points, the edited shape's vertices come first.
         if let Some(id) = self.tool.editing_points(st)
@@ -61,13 +69,15 @@ impl Session {
                         return Some(Hit::Warp { id: *id, index: hd.index });
                     }
                 }
-                let (pts, rot) = box_handles(&x);
-                if (rot - p).hypot() <= tol * 1.8 && st.selection.text.is_none() {
-                    return Some(Hit::Rotate { id: *id });
-                }
-                for (i, q) in pts.iter().enumerate() {
-                    if (*q - p).hypot() <= tol * 1.6 {
-                        return Some(Hit::Resize { id: *id, handle: i as u8 });
+                if transform {
+                    let (pts, rot) = box_handles(&x);
+                    if (rot - p).hypot() <= tol * 1.8 && st.selection.text.is_none() {
+                        return Some(Hit::Rotate { id: *id });
+                    }
+                    for (i, q) in pts.iter().enumerate() {
+                        if (*q - p).hypot() <= tol * 1.6 {
+                            return Some(Hit::Resize { id: *id, handle: i as u8 });
+                        }
                     }
                 }
             }
@@ -88,6 +98,14 @@ impl Session {
                 continue;
             }
             if let Some(h) = hit_shape(st, sh, p, tol) {
+                // Inside a group already (one of its members is selected): the member under the
+                // pointer at that level is hit, not the whole group (SlideCraft).
+                if let Hit::Shape { id, .. } = h
+                    && let Some(inner) = member_in_context(st, id, p, tol).and_then(|m| st.shape(m))
+                    && let Some(h2) = hit_shape(st, inner, p, tol)
+                {
+                    return Some(h2);
+                }
                 return Some(h);
             }
         }
@@ -96,6 +114,10 @@ impl Session {
 
     /// Feed a pointer event to the active tool. Returns what happened (for agents).
     pub fn pointer(&mut self, ev: PointerEvent) -> Result<Value> {
+        self.pointer_route(ev, None)
+    }
+
+    fn pointer_route(&mut self, ev: PointerEvent, transform_hit: Option<Option<Hit>>) -> Result<Value> {
         let tol = if ev.tol > 0.0 { ev.tol } else { 4.0 };
         let p = Point::new(ev.x, ev.y);
         self.tool.pressure = ev.pressure.filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0));
@@ -106,7 +128,8 @@ impl Session {
         if !matches!(ev.kind, PointerKind::Move) {
             self.settle_composition();
         }
-        match ev.kind {
+        let before_target = self.text_selection().map(|(shape, cell, notes, _, _)| (shape, cell, notes));
+        let result = match ev.kind {
             PointerKind::Move => {
                 if let Some(Drag::Freeform { points, mode, .. }) = &self.tool.drag {
                     let closing = points.len() > 2 && points.first().is_some_and(|s| (*s - p).hypot() <= tol * 2.0);
@@ -117,9 +140,8 @@ impl Session {
                     self.tool.path_closing = closing;
                     return Ok(Value::Null);
                 }
-                self.tool.hover = self.hit_test(p, tol);
-                self.tool.guide_hover =
-                    if self.tool.hover.is_none() && matches!(self.tool.kind, ToolKind::Select) { self.guide_at(p, tol) } else { None };
+                self.tool.hover = self.pointer_hit(p, tol, transform_hit);
+                self.tool.measures = if ev.mods.alt { self.hover_measures(p, tol) } else { vec![] };
                 let line_tool = matches!(&self.tool.kind, ToolKind::Shape { preset } if deckcraft_geom::preset::is_line_like(preset));
                 if line_tool {
                     self.update_sites(p, tol, None);
@@ -129,7 +151,7 @@ impl Session {
                 }
                 Ok(Value::Null)
             }
-            PointerKind::Down => self.down(p, ev.mods, tol),
+            PointerKind::Down => self.down(p, ev.mods, tol, transform_hit),
             PointerKind::Drag => self.drag(p, ev.mods, tol),
             PointerKind::Up => self.up(p, ev.mods),
             PointerKind::DoubleClick => {
@@ -147,6 +169,18 @@ impl Session {
                     Ok(Value::Null)
                 }
             }
+        };
+        let after_target = self.text_selection().map(|(shape, cell, notes, _, _)| (shape, cell, notes));
+        if result.is_ok() && after_target.is_some() && after_target != before_target {
+            self.begin_text_edit_session()?;
+        }
+        result
+    }
+
+    fn pointer_hit(&self, p: Point, tol: f64, transform_hit: Option<Option<Hit>>) -> Option<Hit> {
+        match transform_hit {
+            Some(hit) => hit.or_else(|| self.hit_test_with_transform(p, tol, false)),
+            None => self.hit_test(p, tol),
         }
     }
 
@@ -189,15 +223,29 @@ impl Session {
         }
     }
 
-    /// Cancels a point or handle drag in Edit Points when Esc is pressed: ends the drag, puts back the
-    /// document and selection saved at the press, and adds no undo step. Returns whether a drag was cancelled.
+    /// Cancels a point or handle drag in Edit Points when Esc is pressed (`cancel_drag`). Returns whether a drag was
+    /// cancelled.
     pub(crate) fn cancel_point_drag(&mut self) -> bool {
         if !matches!(self.tool.drag, Some(Drag::Vertex { .. } | Drag::Handle { .. })) {
             return false;
         }
-        self.tool.drag = None;
+        self.cancel_drag();
+        true
+    }
+
+    /// Abandons the pointer drag in progress, as a cancelled press does: ends the drag without committing it, clears
+    /// its previews, puts back the document and selection saved at the press, and adds no undo step.
+    pub fn cancel_drag(&mut self) {
+        if self.tool.drag.take().is_none() {
+            return;
+        }
+        self.tool.preview = None;
+        self.tool.marquee = None;
+        self.tool.guides.clear();
+        self.tool.path_preview.clear();
+        self.tool.path_closing = false;
+        self.tool.ink_preview.clear();
         if let Some(st) = self.active_mut()
-            && st.interaction.as_ref().is_some_and(|i| i.label == "Edit Points")
             && let Some(i) = st.interaction.take()
         {
             // A modifier held during the drag may have set a point type; the drag is undone, so is that.
@@ -209,7 +257,6 @@ impl Session {
             }
             self.tool.vertex_kind = kind;
         }
-        true
     }
 
     /// End the interaction only when it is the one `label` started. A twist must not commit a drag.
@@ -221,14 +268,14 @@ impl Session {
     }
 
     /// Handle a pointer press and start the applicable tool interaction.
-    fn down(&mut self, p: Point, mods: Mods, tol: f64) -> Result<Value> {
+    fn down(&mut self, p: Point, mods: Mods, tol: f64, transform_hit: Option<Option<Hit>>) -> Result<Value> {
         if let Some(Drag::Freeform { mode, mut points, .. }) = self.tool.drag.clone() {
             // Next click of a freeform: close on the start point, else add a vertex.
             if points.len() > 2 && points.first().is_some_and(|s| (*s - p).hypot() <= tol * 2.0) {
                 self.tool.drag = Some(Drag::Freeform { mode, points, pressed: false });
                 return self.finish_freeform(true);
             }
-            self.tool.press_added_vertex = points.len() < super::MAX_GESTURE_POINTS;
+            self.tool.press_added_vertex = points.len() < self.tool.press_point_cap();
             if self.tool.press_added_vertex {
                 points.push(p);
             }
@@ -266,12 +313,24 @@ impl Session {
         }
         // Clicking inside the text being edited moves the caret / starts a text selection.
         let before = self.text_selection();
-        if let Some((shape, pos)) = self.place_caret(p, tol, mods.shift)? {
+        let canonical_transform = matches!(transform_hit, Some(Some(Hit::Resize { .. } | Hit::Rotate { .. })));
+        if !canonical_transform && let Some((shape, pos)) = self.place_caret(p, tol, mods.shift)? {
             let press = self.doc()?.selection.text.clone();
             self.tool.drag = Some(Drag::TextSelect { shape, before, press });
             return Ok(json!({"caret": [pos.0, pos.1]}));
         }
-        let hit = self.hit_test(p, tol);
+        let hit = self.pointer_hit(p, tol, transform_hit);
+        // Crop mode: drag a crop handle or the picture; a press anywhere else ends it.
+        if self.doc().ok().and_then(|st| self.tool.cropping(st)).is_some() {
+            if let Some(Hit::Crop { id, handle }) = hit {
+                return self.begin_crop(id, handle, p);
+            }
+            self.end_crop();
+        } else {
+            // The picture was deselected (or deleted) another way: crop mode is over, and doesn't
+            // come back when it is selected again.
+            self.tool.crop = None;
+        }
         // Edit Points: drag a vertex, Ctrl-click one to delete it or the outline to add one;
         // a click anywhere else leaves Edit Points.
         if let Some(eid) = self.doc().ok().and_then(|st| self.tool.editing_points(st)) {
@@ -327,8 +386,8 @@ impl Session {
                 self.begin("Rotate");
                 self.tool.drag = Some(Drag::Rotate { ids, center, start, origs });
             }
-            // Only reached outside Edit Points (handled above).
-            Some(Hit::Vertex { .. } | Hit::Handle { .. }) => {}
+            // Only reached outside Edit Points and crop mode (handled above).
+            Some(Hit::Vertex { .. } | Hit::Handle { .. } | Hit::Crop { .. }) => {}
             Some(Hit::Adjust { id, index }) => {
                 let orig = st.shape(id).map(|s| xfrm_of(&st.doc, &st.selection, s)).unwrap_or_default();
                 self.begin("Adjust Shape");
@@ -353,7 +412,7 @@ impl Session {
                     bp.warp.map(|n| (n, bp.warp_adj))
                 });
                 if let Some((name, base)) = found {
-                    self.begin("Adjust WordArt");
+                    self.begin("Adjust Decorative Text");
                     self.tool.drag = Some(Drag::Warp { id, index, name, base, orig });
                 }
             }
@@ -420,14 +479,6 @@ impl Session {
                     let _ = self.execute("animation.painterApply", &json!({"ids": [id]}));
                 }
             }
-            None if self.guide_at(p, tol).is_some() => {
-                // Away from every shape a press on a guide picks the guide up.
-                if let Some(index) = self.guide_at(p, tol) {
-                    let pos = st.doc.guides.get(index).map(|g| g.pos).unwrap_or(0.0);
-                    self.tool.drag = Some(Drag::Guide { index });
-                    self.tool.guide_drag = Some((index, pos));
-                }
-            }
             None => {
                 let add = mods.shift || mods.cmd;
                 self.select(|_, sel| {
@@ -452,18 +503,6 @@ impl Session {
         self.tool.glue = None;
         let mut out = Value::Null;
         match drag {
-            Some(Drag::Guide { index }) => {
-                // Dropped off the slide: the guide is deleted.
-                let (_, pos) = self.tool.guide_drag.take().unwrap_or((index, 0.0));
-                let size = self.doc()?.doc.slide_size;
-                let vertical = self.doc()?.doc.guides.get(index).is_some_and(|g| g.vertical);
-                let limit = if vertical { size.width } else { size.height };
-                out = if pos < 0.0 || pos > limit {
-                    self.execute("guide.delete", &json!({"index": index}))?
-                } else {
-                    self.execute("guide.move", &json!({"index": index, "pos": pos}))?
-                };
-            }
             Some(Drag::Move { moved: false, enter_text: Some((id, at)), .. })
                 // Plain click on text: caret at the click (in a table, in the clicked cell).
                 if self.edit_text_at(id, at)? => {
@@ -599,5 +638,58 @@ impl Session {
 
     pub(super) fn is_picture(&self, id: ShapeId) -> bool {
         self.active().and_then(|d| d.shape(id)).is_some_and(|s| matches!(s.kind, ShapeKind::Picture { .. } | ShapeKind::Media(_)))
+    }
+}
+
+/// The member of top-level group `top` under `p`, when the selection is already inside `top`:
+/// the deepest group around a selected member that has a member under `p` gives it. `None` when
+/// nothing in `top` is selected (the group itself is hit), or the member can't be edited in place.
+pub(super) fn member_in_context(st: &crate::DocState, top: ShapeId, p: Point, tol: f64) -> Option<ShapeId> {
+    use deckcraft_model::canvas;
+    let shapes = st.shapes();
+    let chain = st.selection.shapes.iter().filter_map(|s| canvas::ancestors(shapes, *s)).filter(|c| c.first() == Some(&top)).max_by_key(Vec::len)?;
+    for g in chain.iter().rev() {
+        let Some(ShapeKind::Group { children, .. }) = st.shape(*g).map(|s| &s.kind) else { continue };
+        if let Some(c) = children.iter().rev().filter(|c| !c.hidden).find(|c| hit_shape(st, c, p, tol).is_some()) {
+            return canvas::editable_in_place(shapes, c.id).then_some(c.id);
+        }
+    }
+    None
+}
+
+/// The member of group `id` under `p`, one level in (a double-click into a group).
+pub(super) fn member_under(st: &crate::DocState, id: ShapeId, p: Point, tol: f64) -> Option<ShapeId> {
+    let Some(ShapeKind::Group { children, .. }) = st.shape(id).map(|s| &s.kind) else { return None };
+    let c = children.iter().rev().filter(|c| !c.hidden).find(|c| hit_shape(st, c, p, tol).is_some())?;
+    deckcraft_model::canvas::editable_in_place(st.shapes(), c.id).then_some(c.id)
+}
+
+impl Session {
+    /// What Alt shows over the canvas: the distances from the selection to the object under `p`,
+    /// or to the page's edges when the pointer is over nothing (or over the selection itself).
+    pub(crate) fn hover_measures(&self, p: Point, tol: f64) -> Vec<crate::cmd::canvas::Gap> {
+        let Some(st) = self.active() else { return vec![] };
+        if st.selection.shapes.is_empty() || st.selection.text.is_some() || !matches!(self.tool.kind, ToolKind::Select) {
+            return vec![];
+        }
+        let xs: Vec<Xfrm> = st.selection.shapes.iter().filter_map(|i| st.shape(*i)).map(|sh| xfrm_of(&st.doc, &st.selection, sh)).collect();
+        let Some(from) = cmd::arrange::union_bounds(&xs) else { return vec![] };
+        let target = match self.hit_test(p, tol) {
+            Some(Hit::Shape { id, .. }) if !st.selection.shapes.contains(&id) => st.shape(id).map(|sh| xfrm_of(&st.doc, &st.selection, sh).bounds()),
+            _ => None,
+        };
+        let to = target.unwrap_or_else(|| {
+            let size = crate::page_size(st);
+            Rect::new(0.0, 0.0, size.width, size.height)
+        });
+        cmd::canvas::measure(from, to)
+    }
+}
+
+impl Session {
+    /// Uses the canvas's canonical resize/rotate hit for hover and press, preserving its chosen drag on drag/up.
+    /// `None` suppresses transform re-hits while retaining ordinary shape, text and edit-point hits.
+    pub fn pointer_with_hit(&mut self, ev: PointerEvent, transform_hit: Option<Hit>) -> Result<Value> {
+        self.pointer_route(ev, Some(transform_hit))
     }
 }

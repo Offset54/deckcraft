@@ -2,13 +2,24 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+/// The desktop app's agent settings (Preferences › AI Integrations), shared: plain `mcp` reads the
+/// closed-app choice and the agent folders the app saved.
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "../../deckcraft/src/agent_settings.rs"]
+mod agent_settings;
 mod automation_args;
+/// The desktop app's settings folder, shared: the open window publishes its agent connection there.
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "../../deckcraft/src/platform_dir.rs"]
+mod platform_dir;
 
 mod help;
 
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+#[cfg(not(target_arch = "wasm32"))]
+use craft::automation::args::{ControlOptions, EnvNames, FlagNames};
 use deckcraft_engine::Session;
 use serde_json::{Value, json};
 
@@ -41,12 +52,26 @@ fn stdout_line(args: std::fmt::Arguments<'_>) -> std::io::Result<()> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // nightly-v1 is a desktop-only launcher protocol. Never let GUI profile arguments fall through
+    // to stable CLI/MCP directory discovery.
+    if args
+        .iter()
+        .take_while(|arg| arg.as_str() != "--")
+        .any(|arg| arg == "--launch-profile" || arg == "--profile-root" || arg.starts_with("--launch-profile=") || arg.starts_with("--profile-root="))
+    {
+        eprintln!("nightly-v1 is supported only by the DeckCraft desktop launcher protocol");
+        return ExitCode::from(2);
+    }
     let rest = args.get(1..).unwrap_or(&[]);
     let asks_help = rest.iter().any(|a| a == "--help" || a == "-h");
     if let Some(page) = args.first().filter(|_| asks_help).and_then(|n| help::page(n)) {
         outln!("{page}");
         return ExitCode::SUCCESS;
     }
+    craft::font_catalog::app::configure(craft::font_catalog::app::AppFonts {
+        dirs: craft::font_catalog::office_font_dirs(&craft::font_catalog::FontEnv::from_process()),
+        ..Default::default()
+    });
     match args.first().map(String::as_str) {
         Some("help" | "--help" | "-h") => match rest.first() {
             None => {
@@ -70,6 +95,7 @@ fn main() -> ExitCode {
         Some("render") => report(render(rest)),
         Some("render-transition") => report(render_transition(rest)),
         Some("convert") => report(convert(rest)),
+        Some("inspect") => report(inspect(rest)),
         Some("run") => report(run(rest)),
         Some("commands") => {
             let f = rest.first().map(|x| x.to_lowercase());
@@ -88,8 +114,8 @@ fn main() -> ExitCode {
         Some("app") => report(app(rest)),
         Some("mcp") => report(mcp(rest)),
         Some("links") => {
-            use deckcraft_engine::links::{APP_PAGE, DISCORD, GITHUB, WEBSITE};
-            outln!("Discord   {DISCORD}\nWebsite   {WEBSITE}\nApp page  {APP_PAGE}\nGitHub    {GITHUB}");
+            use deckcraft_engine::links::{GITHUB, ISSUES, UPSTREAM};
+            outln!("GitHub    {GITHUB}\nIssues    {ISSUES}\nBased on  {UPSTREAM}");
             ExitCode::SUCCESS
         }
         Some(other) => unknown(other),
@@ -113,7 +139,7 @@ fn unknown(sub: &str) -> ExitCode {
 
 fn usage() -> ExitCode {
     eprintln!("{}", help::overview());
-    eprintln!("\nCommunity: {}  ·  {}", deckcraft_engine::links::DISCORD, deckcraft_engine::links::APP_PAGE);
+    eprintln!("\nSource and issues: {}", deckcraft_engine::links::GITHUB);
     ExitCode::FAILURE
 }
 
@@ -147,6 +173,9 @@ fn warn_if_damaged(path: &str, opened: &serde_json::Value) {
     let (slides, media) = (count("lostSlides"), count("damagedMedia"));
     if slides > 0 {
         eprintln!("deckcraft-cli: warning: {path}: {slides} slide{} couldn't be read and left out", if slides == 1 { "" } else { "s" });
+    }
+    for w in opened.get("importWarnings").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|w| w.as_str()) {
+        eprintln!("deckcraft-cli: warning: {path}: {w}");
     }
     if media > 0 {
         eprintln!("deckcraft-cli: warning: {path}: {media} picture or media file{} couldn't be read", if media == 1 { "" } else { "s" });
@@ -222,12 +251,24 @@ fn bench(args: &[String]) -> Result<(), String> {
         })?);
     }
     let pptx = save_bytes(&doc, "pptx").map_err(e)?;
+    let archive = save_bytes(&doc, deckcraft_engine::cmd::file::ARCHIVE_FORMAT).map_err(e)?;
+    let package = save_bytes(&doc, "deckcraft").map_err(e)?;
+    let deck = &doc;
+    let pdf = |standard: &str| {
+        let p = json!({"standard": standard, "created": 0});
+        move || deckcraft_engine::cmd::file::pdf_bytes(deck, &p).map(|_| ()).map_err(e)
+    };
     let mut steps = vec![
         ("open", open),
+        ("save .slidecraft", time_ms(runs, || save_bytes(&doc, deckcraft_engine::cmd::file::ARCHIVE_FORMAT).map(|_| ()).map_err(e))?),
+        ("open .slidecraft", time_ms(runs, || open_presentation("bench.slidecraft", &archive).map(|_| ()).map_err(e))?),
+        ("open old package (migrate)", time_ms(runs, || open_presentation("bench.slidecraft", &package).map(|_| ()).map_err(e))?),
         ("save .deckcraft", time_ms(runs, || save_bytes(&doc, "deckcraft").map(|_| ()).map_err(e))?),
         ("save .pptx", time_ms(runs, || save_bytes(&doc, "pptx").map(|_| ()).map_err(e))?),
         ("open .pptx", time_ms(runs, || open_presentation("bench.pptx", &pptx).map(|_| ()).map_err(e))?),
         ("export .pdf", time_ms(runs, || save_bytes(&doc, "pdf").map(|_| ()).map_err(e))?),
+        ("export PDF/X-4", time_ms(runs, pdf("pdfx4"))?),
+        ("export PDF/A-2b", time_ms(runs, pdf("pdfa2b"))?),
     ];
     let render_all = time_ms(runs, || {
         for i in 0..slides {
@@ -236,6 +277,9 @@ fn bench(args: &[String]) -> Result<(), String> {
         Ok(())
     })?;
     steps.insert(1, ("render all slides (1×)", render_all));
+    steps.extend(bench_transitions(&doc, runs, &opts)?);
+    let (edit_steps, undo_bytes) = bench_edits(&doc, &name, runs)?;
+    steps.extend(edit_steps);
     let peak = peak_rss_mib();
     if as_json {
         let v = json!({
@@ -245,6 +289,7 @@ fn bench(args: &[String]) -> Result<(), String> {
             "runs": runs,
             "steps": steps.iter().map(|(k, (m, x))| json!({"step": k, "medianMs": m, "maxMs": x})).collect::<Vec<_>>(),
             "renderMsPerSlide": per_slide.iter().map(|m| m.0).collect::<Vec<_>>(),
+            "undoStepBytes": {"oneShape": undo_bytes.0, "deckWide": undo_bytes.1},
             "peakRssMiB": peak,
         });
         outln!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
@@ -256,11 +301,134 @@ fn bench(args: &[String]) -> Result<(), String> {
         if let Some((i, m)) = per_slide.iter().enumerate().max_by(|a, b| a.1.0.total_cmp(&b.1.0)) {
             outln!("  slowest slide            {:>9.1} ms   (slide {})", m.0, i + 1);
         }
+        if let Some(b) = undo_bytes.0 {
+            outln!("  undo step, one shape     {:>9.1} KiB", b as f64 / 1024.0);
+        }
+        if let Some(b) = undo_bytes.1 {
+            outln!("  undo step, whole deck    {:>9.1} KiB", b as f64 / 1024.0);
+        }
         if let Some(p) = peak {
             outln!("  peak memory              {p:>9.1} MiB");
         }
     }
     Ok(())
+}
+
+/// Transition frames (SlideCraft Phase 5): for every slide that comes in with Smart Animate or
+/// Morph, the median time of matching its layers and building one frame, and of building and
+/// drawing the frame halfway through at 1× (what the show does each frame); the medians and the
+/// slowest over those slides. (Picture transitions such as Fade are drawn by the show on the GPU
+/// from two cached slide textures, which this headless bench cannot time.)
+fn bench_transitions(
+    doc: &deckcraft_engine::model::Presentation,
+    runs: usize,
+    opts: &deckcraft_engine::render::RenderOpts,
+) -> Result<Vec<Timing>, String> {
+    use deckcraft_engine::render;
+    let mut out = vec![];
+    for (kind, build_label, draw_label, slowest_label) in [
+        ("smartAnimate", "Smart Animate: match+build", "Smart Animate frame (1×)", "Smart Animate slowest"),
+        ("morph", "Morph: match+build", "Morph frame (1×)", "Morph frame slowest"),
+    ] {
+        let mut build = vec![];
+        let mut draw = vec![];
+        for i in 1..doc.slides.len() {
+            let (Some(a), Some(b)) = (doc.slides.get(i - 1), doc.slides.get(i)) else { continue };
+            if b.transition.as_ref().is_none_or(|t| t.kind != kind) {
+                continue;
+            }
+            build.push(time_ms(runs, || {
+                deckcraft_anim_frame(doc, a, b);
+                Ok(())
+            })?);
+            draw.push(time_ms(runs, || {
+                render::render_transition(doc, i, 0.5, opts);
+                Ok(())
+            })?);
+        }
+        if draw.is_empty() {
+            continue;
+        }
+        let median = |v: &[(f64, f64)]| {
+            let mut m: Vec<f64> = v.iter().map(|x| x.0).collect();
+            m.sort_by(f64::total_cmp);
+            m.get(m.len() / 2).copied().unwrap_or(0.0)
+        };
+        let slowest = |v: &[(f64, f64)]| v.iter().map(|x| x.0).fold(0.0, f64::max);
+        out.push((build_label, (median(&build), slowest(&build))));
+        out.push((draw_label, (median(&draw), slowest(&draw))));
+        out.push((slowest_label, (slowest(&draw), slowest(&draw))));
+    }
+    Ok(out)
+}
+
+/// One Smart Animate or Morph frame halfway from `a` to `b`, without drawing it.
+fn deckcraft_anim_frame(doc: &deckcraft_engine::model::Presentation, a: &deckcraft_engine::model::Slide, b: &deckcraft_engine::model::Slide) {
+    let _ = deckcraft_engine::render::shape_frame(doc, a, b, 0.5, &|_| false);
+}
+
+/// Editing costs: moving one shape (one undo step), undoing it, and a change that restyles every
+/// slide (the theme's accent colour). Each undo step keeps the presentation before it, sharing every
+/// slide the edit didn't touch; the bytes are what a step keeps that the presentation after it
+/// doesn't share (`deckcraft_engine::undo_cost`). `None` where the deck has no shape to move.
+type Timing = (&'static str, (f64, f64));
+fn bench_edits(
+    doc: &deckcraft_engine::model::Presentation,
+    name: &str,
+    runs: usize,
+) -> Result<(Vec<Timing>, (Option<usize>, Option<usize>)), String> {
+    let e = |x: deckcraft_engine::EngineError| x.to_string();
+    let mut s = Session::new();
+    let i = s.add_document(deckcraft_engine::DocState::new(doc.clone(), None, name.to_string()));
+    s.set_active(i);
+    let mut steps = vec![];
+    let cost = |s: &Session| -> Option<usize> {
+        let st = s.active()?;
+        st.history.undo.last().map(|u| deckcraft_engine::undo_cost(&u.doc, &st.doc))
+    };
+    let shape = doc.slides.first().and_then(|sl| sl.shapes.first()).map(|sh| sh.id.0);
+    let mut one = None;
+    if let Some(id) = shape {
+        let p = json!({"dx": 1, "ids": [id]});
+        steps.push(("move one shape (undo step)", time_ms(runs, || s.execute("shape.move", &p).map(|_| ()).map_err(e))?));
+        one = cost(&s);
+        steps.push(("undo", time_ms(runs, || s.execute("edit.undo", &json!({})).map(|_| ()).map_err(e))?));
+    }
+    let mut flip = false;
+    let restyle = time_ms(runs, || {
+        flip = !flip;
+        let accent = if flip { "#0B7285" } else { "#C2255C" };
+        s.execute("design.colors", &json!({"colors": {"accent1": accent}})).map(|_| ()).map_err(e)
+    })?;
+    steps.push(("restyle every slide", restyle));
+    let deck = cost(&s);
+    // SlideCraft Phase 4: switch the first variable collection with two modes back and forth,
+    // and the same switch followed by drawing every slide (what a viewer then sees).
+    let coll = doc.design_system().and_then(|d| d.collections.iter().find_map(|c| Some((c.id, c.modes.first()?.id, c.modes.get(1)?.id))));
+    if let Some((c, a, b)) = coll {
+        let mut flip = false;
+        steps.push((
+            "variable mode switch",
+            time_ms(runs, || {
+                flip = !flip;
+                s.execute("variable.mode", &json!({"collection": c, "mode": if flip { b } else { a }})).map(|_| ()).map_err(e)
+            })?,
+        ));
+        let opts = deckcraft_engine::render::RenderOpts { scale: 1.0, ..Default::default() };
+        steps.push((
+            "mode switch + draw all",
+            time_ms(runs, || {
+                flip = !flip;
+                s.execute("variable.mode", &json!({"collection": c, "mode": if flip { b } else { a }})).map_err(e)?;
+                let d = s.doc().map_err(e)?.doc.clone();
+                for i in 0..d.slides.len() {
+                    deckcraft_engine::render::render_slide(&d, i, &opts);
+                }
+                Ok(())
+            })?,
+        ));
+    }
+    Ok((steps, (one, deck)))
 }
 
 fn info(args: &[String]) -> Result<(), String> {
@@ -405,7 +573,7 @@ fn render_transition(args: &[String]) -> Result<(), String> {
     let tr = sl.transition.clone().unwrap_or_default();
     // Render both slides once and composite every frame from them (morph re-renders per frame).
     let prev = i.checked_sub(1);
-    let cached = (tr.kind != "morph").then(|| {
+    let cached = (!render::is_shape_transition(&tr.kind)).then(|| {
         let parts = render::uses_slide_parts(&tr.kind, &tr.option).then(|| render::SlideParts::render(doc, prev, i, &opts));
         (prev.map(|p| render::render_slide(doc, p, &opts)), render::render_slide(doc, i, &opts), parts)
     });
@@ -440,6 +608,17 @@ fn frame_paths(out: &str, ts: &[f64]) -> Result<Vec<String>, String> {
         paths.push(path);
     }
     Ok(paths)
+}
+
+fn inspect(args: &[String]) -> Result<(), String> {
+    if args.first().is_some_and(|a| is_help(a)) {
+        outln!("{}", help_page("inspect"));
+        return Ok(());
+    }
+    let path = args.first().ok_or("inspect needs a FILE")?;
+    let v = Session::new().execute("file.inspectNative", &json!({"path": path})).map_err(|e| e.to_string())?;
+    outln!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+    Ok(())
 }
 
 fn convert(args: &[String]) -> Result<(), String> {
@@ -653,16 +832,35 @@ fn remark(args: &str) -> &str {
     after.strip_prefix('(').and_then(|n| n.strip_suffix(')')).unwrap_or(after)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn control_token(flags: ControlOptions) -> Result<String, String> {
+    let names = EnvNames::for_app("DECKCRAFT");
+    let options = ControlOptions::resolve_tokens(flags, &names).map_err(|error| error.to_string())?;
+    craft::automation::security::client_token(options.token.as_deref(), options.token_file.as_deref(), &FlagNames::default(), &names)
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn app(_args: &[String]) -> Result<(), String> {
+    Err("app: connecting to a desktop app requires a native build of deckcraft-cli".into())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn app(args: &[String]) -> Result<(), String> {
     use deckcraft_mcp::{Backend, Remote, control_addr};
     let mut port = deckcraft_mcp::DEFAULT_PORT.to_string();
     let mut method: Option<String> = None;
     let mut rest = vec![];
-    let mut it = args.iter();
+    let mut tokens = ControlOptions::default();
+    let mut it = args.iter().cloned();
     while let Some(a) = it.next() {
+        // PLAN: assumed ControlOptions::take_flag(&mut self, arg: &str, rest: &mut dyn Iterator<Item = String>) -> Result<bool, OptionsError> (platform-w1)
+        if tokens.take_flag(&a, &mut it).map_err(|error| error.to_string())? {
+            continue;
+        }
         match a.as_str() {
-            "--port" => port = it.next().cloned().ok_or("--port needs a value")?,
-            "--method" => method = Some(it.next().cloned().ok_or("--method needs a name")?),
+            "--port" => port = it.next().ok_or("--port needs a value")?,
+            "--method" => method = Some(it.next().ok_or("--method needs a name")?),
             "--help" | "-h" => {
                 outln!("{}", help_page("app"));
                 return Ok(());
@@ -670,8 +868,14 @@ fn app(args: &[String]) -> Result<(), String> {
             other => rest.push(other.to_string()),
         }
     }
-    let mut r = Remote::connect(&control_addr(&port))
-        .map_err(|e| format!("no DeckCraft app on port {port} ({e}); start it with `deckcraft --control {port}`"))?;
+    let token = control_token(tokens)?;
+    let mut r = Remote::connect(&control_addr(&port), &token).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::PermissionDenied {
+            format!("SlideCraft app on port {port} refused the control token: {e}")
+        } else {
+            format!("no SlideCraft app on port {port} ({e}); start it with `deckcraft --control {port}` and pass its token with --control-token-file PATH or --control-token TOKEN")
+        }
+    })?;
     let parse = |s: Option<&String>| -> Result<Value, String> {
         s.map(|j| serde_json::from_str(j).map_err(|e| format!("bad JSON: {e}"))).transpose().map(|v| v.unwrap_or(json!({})))
     };
@@ -686,20 +890,67 @@ fn app(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// The stderr line `mcp --connect` prints: the flag works for one more release.
+#[cfg(not(target_arch = "wasm32"))]
+const CONNECT_DEPRECATED: &str = "deckcraft-cli: --connect is deprecated and will be removed in a later release; plain `deckcraft-cli mcp` finds the open SlideCraft window while AI agents may use it";
+
+/// Plain `mcp`'s window lookup: the agent settings in the app's settings folder `dir`, the
+/// closed-app choice (`--when-closed` overrides the saved one) and the desktop app beside this CLI
+/// to start.
+#[cfg(not(target_arch = "wasm32"))]
+fn live_backend(dir: std::path::PathBuf, when_closed: Option<craft::automation::agents::WhenAppClosed>) -> deckcraft_mcp::agents::LiveBackend {
+    let mut cfg = deckcraft_mcp::agents::LiveConfig::new(dir, agent_settings::read_settings);
+    cfg.when_closed = when_closed;
+    cfg.launch = std::env::current_exe().ok().and_then(|cli| craft::automation::agents::launcher(&cli, deckcraft_mcp::agents::APP_EXE));
+    deckcraft_mcp::agents::LiveBackend::new(cfg)
+}
+
+/// `mcp`: the open SlideCraft window while the person lets agents use it (a suite launcher's
+/// switch), found through its connection file on every tool call, otherwise a headless session
+/// (`deckcraft_mcp::agents`). `--headless`, `--sample` and the automation roots always run headless.
+/// `--connect PORT` drives an app started with `deckcraft --control PORT` (deprecated).
 fn mcp(args: &[String]) -> Result<(), String> {
     use deckcraft_engine::file_access::{self, AutomationRoots};
-    use deckcraft_mcp::{Backend, Headless, Remote, Server, control_addr};
+    use deckcraft_mcp::{Backend, Headless, Server};
+    #[cfg(not(target_arch = "wasm32"))]
+    use deckcraft_mcp::{Remote, control_addr};
     let mut connect: Option<String> = None;
     let mut sample = false;
+    let mut headless = false;
+    let mut when_closed: Option<String> = None;
+    #[cfg(not(target_arch = "wasm32"))]
+    let mut tokens = ControlOptions::default();
     let mut roots_args = automation_args::AutomationArgs::new(None, None);
+    // The image-generation hook's program (decision 006): the operator's choice, never a command's.
+    let mut generator: Option<deckcraft_engine::imagegen::ImageGenerator> = None;
     let mut it = args.iter().cloned();
     while let Some(a) = it.next() {
         if roots_args.consume(&a, &mut it)? {
             continue;
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        // PLAN: assumed ControlOptions::take_flag(&mut self, arg: &str, rest: &mut dyn Iterator<Item = String>) -> Result<bool, OptionsError> (platform-w1)
+        if tokens.take_flag(&a, &mut it).map_err(|error| error.to_string())? {
+            continue;
+        }
         match a.as_str() {
             "--connect" => connect = Some(it.next().ok_or("--connect needs a port or host:port")?),
             "--sample" => sample = true,
+            "--image-generator" => {
+                let program = it.next().ok_or("--image-generator needs a program")?;
+                generator.get_or_insert_with(Default::default).program = program;
+            }
+            "--image-generator-arg" => {
+                let arg = it.next().ok_or("--image-generator-arg needs a value")?;
+                generator.get_or_insert_with(Default::default).args.push(arg);
+            }
+            "--image-generator-timeout" => {
+                let secs: u64 = it.next().and_then(|v| v.parse().ok()).ok_or("--image-generator-timeout needs whole seconds")?;
+                generator.get_or_insert_with(Default::default).timeout_ms = secs.saturating_mul(1000);
+            }
+            "--headless" => headless = true,
+            "--when-closed" => when_closed = Some(it.next().ok_or("--when-closed needs launch, headless or error")?),
+            flag if flag.starts_with("--when-closed=") => when_closed = flag.strip_prefix("--when-closed=").map(str::to_owned),
             "--help" | "-h" => {
                 outln!("{}", help_page("mcp"));
                 return Ok(());
@@ -708,15 +959,65 @@ fn mcp(args: &[String]) -> Result<(), String> {
         }
     }
     let roots = AutomationRoots::new(&roots_args.read_roots, &roots_args.write_roots)?;
+    if generator.is_some() && connect.is_some() {
+        return Err("--image-generator sets up the in-process server; a running app uses its own Preferences ▸ Image generation".into());
+    }
     if roots.is_some() && connect.is_some() {
         return Err("--automation-read-root and --automation-write-root confine the in-process server; a running app is not confined by them, \
 so drop --connect (or use --connect without the roots)"
             .into());
     }
+    if headless && connect.is_some() {
+        return Err("--headless runs without a window and --connect drives one: give one of them".into());
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let when_closed = match when_closed.as_deref() {
+        None => None,
+        Some(choice) => {
+            let parsed = craft::automation::agents::WhenAppClosed::parse(choice)
+                .ok_or_else(|| format!("--when-closed must be launch, headless or error, not `{choice}`"))?;
+            if connect.is_some() || headless || sample || roots.is_some() {
+                return Err(
+                    "--when-closed is for the open window of plain `mcp`; --connect, --headless, --sample and the automation roots never use it"
+                        .into(),
+                );
+            }
+            Some(parsed)
+        }
+    };
+    #[cfg(target_arch = "wasm32")]
+    if when_closed.is_some() {
+        return Err("--when-closed needs a native build of deckcraft-cli".into());
+    }
+    // Plain `mcp`: the open window while agents may use it, found through the settings folder.
+    #[cfg(not(target_arch = "wasm32"))]
+    if connect.is_none() && !headless && !sample && roots.is_none() {
+        let dir = platform_dir::platform_dir(|key| std::env::var_os(key));
+        if let Some(dir) = dir {
+            let mut server = Server::new(Box::new(live_backend(dir, when_closed)));
+            let stdin = std::io::stdin();
+            return server.serve(stdin.lock(), std::io::stdout()).map_err(|e| e.to_string());
+        }
+        // No settings folder (no home folder): no window can be found either.
+    }
     let backend: Box<dyn Backend> = match connect {
-        Some(c) => Box::new(Remote::connect(&control_addr(&c)).map_err(|e| format!("can't reach the app at {c}: {e}"))?),
+        Some(c) => {
+            #[cfg(target_arch = "wasm32")]
+            return Err(format!("can't connect to the app at {c}: connected MCP requires a native build of deckcraft-cli"));
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                eprintln!("{CONNECT_DEPRECATED}");
+                let token = control_token(tokens)?;
+                Box::new(Remote::connect(&control_addr(&c), &token).map_err(|e| format!("can't reach the app at {c}: {e}"))?)
+            }
+        }
         None => {
             let mut h = Headless::new();
+            if let Some(g) = generator.take() {
+                let g = g.sanitized().ok_or("--image-generator needs a program")?;
+                eprintln!("deckcraft-cli: image generation runs `{}` (SlideCraft itself makes no network calls)", g.program);
+                h.session.prefs.image_generator = Some(g);
+            }
             // `--sample` is the operator's own choice, made before the roots come into force.
             if sample {
                 deckcraft_engine::sample::open_sample(&mut h.session).map_err(|e| e.to_string())?;

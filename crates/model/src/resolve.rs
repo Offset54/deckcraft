@@ -24,29 +24,109 @@ pub struct Ctx<'a> {
     pub scheme: ColorScheme,
     /// The colour map in force: the slide's override, else its layout's, else the master's.
     pub color_map: Vec<(String, String)>,
+    /// The baseline grid in force as (increment, offset): the slide's, else its layout's, else
+    /// the master's.
+    pub grid: Option<(f64, f64)>,
+    /// Shapes on the slide that text wraps around: (shape, bounding box in slide points grown
+    /// by its wrap margin). Unrotated shapes only.
+    pub wrap: Vec<(crate::ShapeId, deckcraft_geom::Rect)>,
+    /// Variable modes the slide uses instead of the deck's (SlideCraft, `Slide::modes`).
+    pub modes: Vec<(u32, u32)>,
+    /// The theme colours under those modes, when they differ from the master's theme.
+    pub theme_colors: Option<ColorScheme>,
+}
+
+/// The theme colours a slide's mode overrides give (see `Ctx::theme_colors`).
+fn mode_colors(pres: &Presentation, master: &Master, modes: &[(u32, u32)]) -> Option<ColorScheme> {
+    pres.design_system()?.scheme_with(&master.theme.colors, modes)
+}
+
+/// Most shapes text wraps around on one slide (hostile files).
+pub const MAX_WRAP_SHAPES: usize = 64;
+
+fn wrap_of(slide: &Slide) -> Vec<(crate::ShapeId, deckcraft_geom::Rect)> {
+    slide
+        .shapes
+        .iter()
+        .filter_map(|s| {
+            let w = s.text_wrap?;
+            let x = s.xfrm?;
+            let m = w.margin();
+            let ok = x.rot.abs() < 1e-9 && [x.x, x.y, x.w, x.h].iter().all(|v| v.is_finite()) && x.w > 0.0 && x.h > 0.0;
+            ok.then(|| (s.id, deckcraft_geom::Rect::new(x.x - m, x.y - m, x.x + x.w + m, x.y + x.h + m)))
+        })
+        .take(MAX_WRAP_SHAPES)
+        .collect()
+}
+
+fn grid_of(slide: Option<&Slide>, layout: Option<&Layout>, master: &Master) -> Option<(f64, f64)> {
+    slide.and_then(|s| s.baseline_grid).or(layout.and_then(|l| l.baseline_grid)).or(master.baseline_grid).and_then(|g| g.active())
 }
 
 impl<'a> Ctx<'a> {
     pub fn for_slide(pres: &'a Presentation, slide: &Slide) -> Option<Ctx<'a>> {
         let (master, layout) = pres.master_for(slide)?;
         let map = slide.color_map.as_ref().or(layout.and_then(|l| l.color_map.as_ref())).unwrap_or(&master.color_map).clone();
-        Some(Ctx { pres, master, layout, owner: Owner::Slide, scheme: master.scheme_with(&map), color_map: map })
+        let grid = grid_of(Some(slide), layout, master);
+        let theme_colors = mode_colors(pres, master, &slide.modes);
+        let scheme = match &theme_colors {
+            Some(c) => crate::scheme_mapped(c, &map),
+            None => master.scheme_with(&map),
+        };
+        Some(Ctx {
+            pres,
+            master,
+            layout,
+            owner: Owner::Slide,
+            scheme,
+            color_map: map,
+            grid,
+            wrap: wrap_of(slide),
+            modes: slide.modes.clone(),
+            theme_colors,
+        })
     }
     pub fn for_layout(pres: &'a Presentation, master: &'a Master, layout: &'a Layout) -> Ctx<'a> {
         let map = layout.color_map.as_ref().unwrap_or(&master.color_map).clone();
-        Ctx { pres, master, layout: Some(layout), owner: Owner::Layout, scheme: master.scheme_with(&map), color_map: map }
+        Ctx {
+            pres,
+            master,
+            layout: Some(layout),
+            owner: Owner::Layout,
+            scheme: master.scheme_with(&map),
+            color_map: map,
+            grid: grid_of(None, Some(layout), master),
+            wrap: vec![],
+            modes: vec![],
+            theme_colors: None,
+        }
     }
     pub fn for_master(pres: &'a Presentation, master: &'a Master) -> Ctx<'a> {
-        Ctx { pres, master, layout: None, owner: Owner::Master, scheme: master.scheme(), color_map: master.color_map.clone() }
+        Ctx {
+            pres,
+            master,
+            layout: None,
+            owner: Owner::Master,
+            scheme: master.scheme(),
+            color_map: master.color_map.clone(),
+            grid: grid_of(None, None, master),
+            wrap: vec![],
+            modes: vec![],
+            theme_colors: None,
+        }
     }
     pub fn color(&self, c: &ColorRef, ph: Option<Rgba>) -> Rgba {
         let c = match &c.base {
             crate::ColorBase::Scheme { slot } if matches!(slot, SchemeSlot::Bg1 | SchemeSlot::Tx1 | SchemeSlot::Bg2 | SchemeSlot::Tx2) => {
                 ColorRef { base: crate::ColorBase::Scheme { slot: crate::map_slot(&self.color_map, *slot) }, mods: c.mods.clone() }
             }
+            crate::ColorBase::Var { id, last } => {
+                let base = self.pres.design_system().and_then(|d| d.color(*id, &self.modes)).unwrap_or(*last);
+                return deckcraft_color::apply(base, &c.mods);
+            }
             _ => c.clone(),
         };
-        c.resolve(&self.master.theme.colors, ph)
+        c.resolve(self.theme_colors.as_ref().unwrap_or(&self.master.theme.colors), ph)
     }
 }
 
@@ -360,9 +440,25 @@ pub fn level_style(ctx: &Ctx, shape: &Shape, level: u8) -> LevelStyle {
 /// Fully resolved run properties for `run` in paragraph `para` (explicit → paragraph style).
 pub fn run(ctx: &Ctx, shape: &Shape, para: &crate::text::Paragraph, run: &RunProps) -> RunProps {
     let mut r = run.clone();
-    // Paragraph `defRPr` fills gaps in the run, and the list style (including the layout
-    // placeholder this shape inherits from) fills whatever is still unset.
+    // The run's character style, then the paragraph `defRPr`, then the paragraph style's text
+    // settings fill gaps in the run; the list style (including the layout placeholder this shape
+    // inherits from) fills whatever is still unset.
+    let cs = ctx.pres.character_style_props(run.style.as_deref());
+    let ps = ctx.pres.paragraph_style_props(para.props.style.as_deref()).map(|(_, r)| r);
+    if let Some(cs) = &cs {
+        r.inherit(cs);
+    }
     r.inherit(&para.def_props);
+    if let Some(ps) = &ps {
+        r.inherit(ps);
+    }
+    // A style's colour that would not read on the shape's own fill gives way to the shape's text
+    // colour: a coloured style must not make text vanish.
+    let style_fill = run.fill.is_none()
+        && (cs.as_ref().is_some_and(|c| c.fill.is_some()) || (para.def_props.fill.is_none() && ps.as_ref().is_some_and(|p| p.fill.is_some())));
+    if style_fill && unreadable_on(ctx, shape, r.fill.as_ref()) {
+        r.fill = None;
+    }
     let lvl = level_style(ctx, shape, para.level);
     r.inherit(&lvl.run);
     // Hyperlinked text is drawn in the theme's hyperlink colour and underlined, as in PowerPoint,
@@ -382,8 +478,24 @@ pub fn run(ctx: &Ctx, shape: &Shape, para: &crate::text::Paragraph, run: &RunPro
     r
 }
 
+/// Text contrast below this against the shape's fill counts as unreadable (WCAG's large-text
+/// minimum; styles that colour text are display sizes).
+pub const MIN_STYLE_CONTRAST: f64 = 3.0;
+
+/// `text` (a solid text fill) on the shape's solid fill has less contrast than
+/// [`MIN_STYLE_CONTRAST`]. Other fills (none, gradients, pictures) are not judged.
+pub fn unreadable_on(ctx: &Ctx, shape: &Shape, text: Option<&Fill>) -> bool {
+    let Some(Fill::Solid { color: fg }) = text else { return false };
+    let (bg, ph) = fill(ctx, shape);
+    let Some(Fill::Solid { color: bg }) = bg else { return false };
+    ctx.color(fg, None).contrast(ctx.color(&bg, ph)) < MIN_STYLE_CONTRAST
+}
+
 pub fn para(ctx: &Ctx, shape: &Shape, para: &crate::text::Paragraph) -> ParaProps {
     let mut p = para.props.clone();
+    if let Some((ps, _)) = ctx.pres.paragraph_style_props(para.props.style.as_deref()) {
+        p.inherit(&ps);
+    }
     let lvl = level_style(ctx, shape, para.level);
     p.inherit(&lvl.para);
     p

@@ -16,7 +16,9 @@ use super::{
 };
 use crate::{Result, Session, Target};
 
+mod baseline_grid;
 mod colors;
+mod first_number;
 mod master_view;
 mod slide_background;
 mod slide_setup;
@@ -28,12 +30,22 @@ use master_view::{
 };
 pub use master_view::{handout_placeholder, notes_placeholder};
 use slide_background::{background, hide_bg_graphics};
-pub use slide_setup::{civil, date_field_text, today};
+// PLAN: assumed slide_setup::SLIDE_SIZE_RANGE: RangeInclusive<f64> (dialogs-w8)
+pub use slide_setup::{SLIDE_SIZE_RANGE, civil, date_field_text, today};
 use slide_setup::{header_footer, scale_shapes, slide_size};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!("design.theme", "Themes", ["Design", "Themes"], None, "{name} (see design.themes)", has_doc, theme),
+        cmd!(
+            "design.baselineGrid",
+            "Baseline Grid",
+            ["Design", "Customize"],
+            None,
+            "{scope?: slide|master (default slide: the current slide; master: its master, for every slide that sets none), increment?: pt (2–400; 0 turns the grid off), offset?: pt from the slide's top edge, clear?: bool (remove this slide's or master's own grid)}; with none of them → {slide, slideSet, master, effective} for the current slide. Paragraphs align to it with format.typography {snapToGrid: true}",
+            has_doc,
+            baseline_grid::baseline_grid
+        ),
         cmd!(
             "design.browseTheme",
             "Browse for Themes…",
@@ -72,7 +84,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Slide Size",
             ["Design", "Customize"],
             None,
-            "{preset: widescreen|standard|…, orientation?: portrait|landscape, scale?: maximize|ensureFit|none} | {w: pt, h: pt, orientation?: portrait|landscape, scale?: maximize|ensureFit|none}",
+            "{preset: widescreen|standard|…, orientation?: portrait|landscape, scale?: maximize|ensureFit|none, firstNumber?: 0..9999} | {w: pt, h: pt, orientation?: portrait|landscape, scale?: maximize|ensureFit|none, firstNumber?: 0..9999} | {firstNumber: 0..9999} — firstNumber is Number slides from: the number the first slide shows",
             has_doc,
             slide_size
         ),
@@ -85,13 +97,13 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             header_footer
         ),
-        cmd!(noundo "view.slideMaster", "Slide Master", ["View", "Master Views"], None, "{master?: index, layout?: index}", has_doc, master_view),
+        cmd!(noundo "view.slideMaster", "Slide Master", ["View", "Master Views"], None, "{master?: index, layout?: index, toggle?: bool}", has_doc, master_view),
         cmd!(
             "view.handoutMaster",
             "Handout Master",
             ["View", "Master Views"],
             None,
-            "{} (creates the handout master with header, date, footer and page number if the deck has none)",
+            "{toggle?: bool} (creates the handout master with header, date, footer and page number if the deck has none)",
             has_doc,
             handout_view
         ),
@@ -109,7 +121,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Notes Master",
             ["View", "Master Views"],
             None,
-            "{} (creates the notes master with header, date, slide image, notes body, footer and page number if the deck has none)",
+            "{toggle?: bool} (creates the notes master with header, date, slide image, notes body, footer and page number if the deck has none)",
             has_doc,
             notes_view
         ),
@@ -159,6 +171,11 @@ fn theme(s: &mut Session, p: &Value) -> Result<Value> {
         m.theme = t.clone();
         m.name = t.name.clone();
         m.color_map = vec![];
+        // A deck with the theme kit (SlideCraft Phase 4) gets the new theme's Light and Dark
+        // values in it, so both modes follow the theme.
+        if doc.design_system().is_some_and(|d| d.kit().is_some()) {
+            crate::library::refresh_kit(doc, &t).ok_or_else(|| bad("design.theme", super::NO_ID_SPACE))?;
+        }
         Ok(())
     })?;
     Ok(json!({"theme": name}))
@@ -285,7 +302,7 @@ fn remap_media_ids(theme: &deckcraft_model::theme::Theme, map: &std::collections
     serde_json::from_value(v).map_err(|e| bad("design.browseTheme", e.to_string()))
 }
 
-fn master_index(doc: &Presentation, sel: &crate::Selection) -> usize {
+pub(crate) fn master_index(doc: &Presentation, sel: &crate::Selection) -> usize {
     match sel.target {
         Target::Master { master } | Target::Layout { master, .. } => master,
         Target::Slides | Target::Handout | Target::NotesMaster => {
@@ -308,3 +325,25 @@ mod tests;
 
 #[cfg(test)]
 mod browse_theme_tests;
+
+#[cfg(test)]
+mod master_view_tests;
+
+/// A master view whose shown state is shared by commands and the ribbon.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MasterView {
+    /// Any master view.
+    Slide,
+    /// The handout master view.
+    Handout,
+    /// The notes master view.
+    Notes,
+}
+/// Reports whether the requested master view is shown, or false without a document.
+pub fn master_view_shown(s: &Session, which: MasterView) -> bool {
+    s.active().is_some_and(|st| match which {
+        MasterView::Slide => st.selection.target != Target::Slides,
+        MasterView::Handout => st.selection.target == Target::Handout,
+        MasterView::Notes => st.selection.target == Target::NotesMaster,
+    })
+}

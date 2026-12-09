@@ -4,19 +4,41 @@
 //! roots ([`crate::file_access`]) are checked in one place. A command module that called
 //! `std::fs` itself would bypass them; a test in `file_access` keeps that from happening.
 
-/// The bytes of the file at `path`, inside the automation read root when there is one.
+/// The bytes of the file at `path`, at most `max` of them (a larger file is refused before it is
+/// read), inside the automation read root when there is one.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn read_file(path: &str) -> Result<Vec<u8>, String> {
+pub fn read_file_capped(path: &str, max: u64) -> Result<Vec<u8>, String> {
     crate::file_access::check_read(path)?;
     let meta = std::fs::metadata(path).map_err(|e| format!("{path}: {e}"))?;
     if !meta.is_file() {
         return Err(format!("{path}: not a regular file"));
     }
-    const MAX_FILE_SIZE: u64 = 2 << 30; // 2 GiB
-    if meta.len() > MAX_FILE_SIZE {
-        return Err(format!("{path}: file size {} exceeds 2 GiB limit", meta.len()));
+    if meta.len() > max {
+        return Err(format!("{path}: larger than {} KB", max / 1024));
     }
-    std::fs::read(path).map_err(|e| format!("{path}: {e}"))
+    use std::io::Read;
+    let mut out = Vec::new();
+    std::fs::File::open(path).and_then(|f| f.take(max + 1).read_to_end(&mut out)).map_err(|e| format!("{path}: {e}"))?;
+    if out.len() as u64 > max {
+        return Err(format!("{path}: larger than {} KB", max / 1024));
+    }
+    Ok(out)
+}
+
+/// Whether `path` is a folder (false when it can't be read here).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn is_dir(path: &std::path::Path) -> bool {
+    crate::file_access::check_read(&path.to_string_lossy()).is_ok() && path.is_dir()
+}
+
+/// The bytes of the file at `path`, inside the automation read root when there is one.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn read_file(path: &str) -> Result<Vec<u8>, String> {
+    read_file_with(
+        path,
+        |path| std::fs::metadata(path).map(|metadata| (metadata.is_file(), metadata.len())).map_err(|error| error.to_string()),
+        |path| std::fs::read(path).map_err(|error| error.to_string()),
+    )
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -85,6 +107,29 @@ pub fn file_len(path: &str) -> Option<u64> {
 #[cfg(target_arch = "wasm32")]
 pub fn file_len(_path: &str) -> Option<u64> {
     None
+}
+
+/// Checks read access and regular-file metadata before reading through the callbacks.
+/// Rejects metadata or returned bytes over 2 GiB, retaining the path in errors.
+pub fn read_file_with<M, R>(path: &str, metadata: M, read: R) -> Result<Vec<u8>, String>
+where
+    M: FnOnce(&str) -> Result<(bool, u64), String>,
+    R: FnOnce(&str) -> Result<Vec<u8>, String>,
+{
+    crate::file_access::check_read(path)?;
+    let (regular, len) = metadata(path).map_err(|error| format!("{path}: {error}"))?;
+    if !regular {
+        return Err(format!("{path}: not a regular file"));
+    }
+    check_read_size(path, len)?;
+    let bytes = read(path).map_err(|error| format!("{path}: {error}"))?;
+    check_read_size(path, bytes.len() as u64)?;
+    Ok(bytes)
+}
+
+fn check_read_size(path: &str, len: u64) -> Result<(), String> {
+    const MAX_FILE_SIZE: u64 = 2 << 30;
+    if len > MAX_FILE_SIZE { Err(format!("{path}: file size {len} exceeds 2 GiB limit")) } else { Ok(()) }
 }
 
 #[cfg(test)]
