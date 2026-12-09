@@ -94,7 +94,7 @@ fn pixel_delta(a: &[u8], b: &[u8]) -> u8 {
 pub fn compare(render: &Image, stored: &Image, channel: u8) -> Result<Diff, Mismatch> {
     let (a, b) = straight_pair(render, stored)?;
     let mut diff = Diff { pixels: 0, differing: 0, max_delta: 0 };
-    for (pa, pb) in a.chunks_exact(4).zip(b.chunks_exact(4)) {
+    for (pa, pb) in a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0.iter()) {
         let d = pixel_delta(pa, pb);
         diff.pixels += 1;
         diff.max_delta = diff.max_delta.max(d);
@@ -110,7 +110,7 @@ pub fn compare(render: &Image, stored: &Image, channel: u8) -> Result<Diff, Mism
 pub fn diff_image(render: &Image, stored: &Image, channel: u8) -> Option<Image> {
     let (a, b) = straight_pair(render, stored).ok()?;
     let mut pixels = Vec::with_capacity(a.len());
-    for (pa, pb) in a.chunks_exact(4).zip(b.chunks_exact(4)) {
+    for (pa, pb) in a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0.iter()) {
         if pixel_delta(pa, pb) > channel {
             pixels.extend_from_slice(&[230, 0, 0, 255]);
         } else {
@@ -127,7 +127,7 @@ pub fn decode_png(bytes: &[u8]) -> Option<Image> {
     let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png).ok()?.into_rgba8();
     let (width, height) = (img.width(), img.height());
     let mut pixels = img.into_raw();
-    for px in pixels.chunks_exact_mut(4) {
+    for px in pixels.as_chunks_mut::<4>().0.iter_mut() {
         let a = px.get(3).copied().unwrap_or(255) as u32;
         if a != 255 {
             for c in px.iter_mut().take(3) {
@@ -160,7 +160,7 @@ mod tests {
         let stored = solid(100, 100, [200, 200, 200, 255]);
         // Ten pixels a few levels off: an anti-aliased edge on another machine.
         let mut edge = stored.clone();
-        for px in edge.pixels.chunks_exact_mut(4).take(10) {
+        for px in edge.pixels.as_chunks_mut::<4>().0.iter_mut().take(10) {
             px[0] = 190;
         }
         let d = compare(&edge, &stored, Tolerance::SLIDE.channel).unwrap();
@@ -169,7 +169,7 @@ mod tests {
         assert!(!compare(&edge, &stored, 0).unwrap().within(Tolerance::EXACT), "exact comparison sees them");
         // A hundred pixels of another colour: a shape moved or changed.
         let mut moved = stored.clone();
-        for px in moved.pixels.chunks_exact_mut(4).take(100) {
+        for px in moved.pixels.as_chunks_mut::<4>().0.iter_mut().take(100) {
             px[1] = 20;
         }
         let d = compare(&moved, &stored, Tolerance::SLIDE.channel).unwrap();

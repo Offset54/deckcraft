@@ -176,8 +176,7 @@ mod tests {
         assert!(parts.iter().all(|t| !t.is_empty()), "every box gets some: {parts:?}");
         assert_eq!(parts.concat(), STORY, "the parts are the story, in order");
         // The first two hold what fits: nothing overflows them.
-        for i in 0..2 {
-            let sh = &f.shapes[i];
+        for (i, sh) in f.shapes.iter().enumerate().take(2) {
             let x = resolve::xfrm(&ctx, sh);
             let rect = shape_geometry(sh, x.w, x.h).text_rect;
             let l = layout(&ctx, sh, sh.text.as_ref().expect("text"), &Opts { rect, fields: &NoFields, prompt_color: None, no_shrink: true });
