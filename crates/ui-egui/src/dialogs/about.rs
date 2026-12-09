@@ -21,7 +21,7 @@ fn about_info() -> AboutInfo {
         description.push_str(notice);
     }
     AboutInfo::new(crate::flavor::app_name(), description, build_version())
-        .mark(AboutImage::svg(crate::flavor::app_name(), include_bytes!("../../../../assets/app-icon/deckcraft-mark.svg")))
+        .mark(AboutImage::svg(crate::flavor::app_name(), crate::flavor::MARK_SVG))
         .community(AboutLink::new(tl!("Report a problem"), links::ISSUES))
         .links([AboutLink::new("Source on GitHub", links::GITHUB), AboutLink::new("DeckCraft, the app it is based on", links::UPSTREAM)])
         .built_with(deckcraft_model::brand::UPSTREAM_COPYRIGHT)

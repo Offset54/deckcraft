@@ -216,9 +216,10 @@ fn open_other(name: &str, bytes: &[u8]) -> Result<(Presentation, Damage)> {
     }
     if deckcraft_ppt::sniff(bytes) {
         let (mut p, lost) = deckcraft_ppt::import_checked(bytes).map_err(|e| match e {
-            deckcraft_ppt::PptError::Encrypted => {
-                EngineError::Other(format!("{name} is password-protected. DeckCraft can't open password-protected presentations yet."))
-            }
+            deckcraft_ppt::PptError::Encrypted => EngineError::Other(format!(
+                "{name} is password-protected. {} can't open password-protected presentations yet.",
+                deckcraft_model::brand::NAME
+            )),
             other => EngineError::Other(format!("{name}: {other}")),
         })?;
         deckcraft_format::repair(&mut p);

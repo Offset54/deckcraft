@@ -351,7 +351,13 @@ fn main() -> eframe::Result {
         }
         Startup::Run { control, files, sample, show } => (control, files, sample, show),
     };
-    log::info!("DeckCraft {} ({} {})", deckcraft_ui_egui::flavor::version(), std::env::consts::OS, std::env::consts::ARCH);
+    log::info!(
+        "{} {} ({} {})",
+        deckcraft_engine::model::brand::NAME,
+        deckcraft_ui_egui::flavor::version(),
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    );
 
     // The log file lives under the settings directory; opened after the arguments, so `--help` and
     // `--version` leave no file behind. Records logged until now are written to it first.

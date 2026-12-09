@@ -222,7 +222,7 @@ pub(super) fn about(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>) {
         Stack::new().wrap_width(WrapWidth::Column).show(ui, |ui, _| {
             Text::new(tl!("Product Information")).role(TypeRole::Heading).show(ui);
             Row::new().show(ui, |ui, _| {
-                Picture::svg(tl!(deckcraft_model::brand::NAME), include_bytes!("../../../../assets/app-icon/deckcraft-mark.svg")).show(ui);
+                Picture::svg(tl!(deckcraft_model::brand::NAME), crate::flavor::MARK_SVG).show(ui);
                 Text::styled(vec![Span::new(tl!(deckcraft_model::brand::NAME)).strong()]).role(TypeRole::Display).show(ui);
             });
             Text::new(crate::dialogs::version_line()).shade(Shade::Muted).show(ui);

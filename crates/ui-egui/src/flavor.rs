@@ -7,6 +7,12 @@ pub const fn app_name() -> &'static str {
     if is_nightly() { concat!(deckcraft_model::product_name!(), " Nightly") } else { deckcraft_model::brand::NAME }
 }
 
+/// The product mark shown in About and on Backstage's Home and About pages. This is the one place
+/// it is named, so swapping the artwork means replacing this file (or this path). SlideCraft's
+/// mark is provisional until the owner approves it (`docs/reports/pre-phase-8-gaps.md`); it is
+/// an original drawing and takes nothing from DeckCraft's or ArtCraft's marks.
+pub const MARK_SVG: &[u8] = include_bytes!("../../../assets/app-icon/slidecraft-mark.svg");
+
 pub const fn is_nightly() -> bool {
     cfg!(deckcraft_nightly_v1)
 }

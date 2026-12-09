@@ -892,7 +892,7 @@ fn app(args: &[String]) -> Result<(), String> {
 
 /// The stderr line `mcp --connect` prints: the flag works for one more release.
 #[cfg(not(target_arch = "wasm32"))]
-const CONNECT_DEPRECATED: &str = "deckcraft-cli: --connect is deprecated and will be removed in a later release; plain `deckcraft-cli mcp` finds the open DeckCraft window while AI agents are on in ArtCraft Launcher › Settings › AI agents";
+const CONNECT_DEPRECATED: &str = "deckcraft-cli: --connect is deprecated and will be removed in a later release; plain `deckcraft-cli mcp` finds the open SlideCraft window while AI agents may use it";
 
 /// Plain `mcp`'s window lookup: the agent settings in the app's settings folder `dir`, the
 /// closed-app choice (`--when-closed` overrides the saved one) and the desktop app beside this CLI
@@ -905,7 +905,7 @@ fn live_backend(dir: std::path::PathBuf, when_closed: Option<craft::automation::
     deckcraft_mcp::agents::LiveBackend::new(cfg)
 }
 
-/// `mcp`: the open DeckCraft window while the person lets agents use it (the ArtCraft Launcher's
+/// `mcp`: the open SlideCraft window while the person lets agents use it (a suite launcher's
 /// switch), found through its connection file on every tool call, otherwise a headless session
 /// (`deckcraft_mcp::agents`). `--headless`, `--sample` and the automation roots always run headless.
 /// `--connect PORT` drives an app started with `deckcraft --control PORT` (deprecated).

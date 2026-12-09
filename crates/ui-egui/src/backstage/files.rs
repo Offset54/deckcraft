@@ -187,10 +187,7 @@ fn recent_actions(app: &mut SlideApp, actions: Vec<StartAction>) {
 /// Home is also the start screen when no presentation is open.
 pub(super) fn home(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>, bs: &mut Backstage, out: &mut Outcome) {
     Row::new().show(ui, |ui, _| {
-        // PLAN: assumed assets/app-icon/deckcraft-mark.svg (dialogs-w18)
-        let _ = Picture::svg(tl!(deckcraft_model::brand::NAME), include_bytes!("../../../../assets/app-icon/deckcraft-mark.svg"))
-            .extent(PictureSize::Thumb(ThumbSize::Medium))
-            .show(ui);
+        let _ = Picture::svg(tl!(deckcraft_model::brand::NAME), crate::flavor::MARK_SVG).extent(PictureSize::Thumb(ThumbSize::Medium)).show(ui);
         let _ = Text::new(tl!(deckcraft_model::brand::NAME)).role(TypeRole::Display).show(ui);
     });
     // Plain page headings, as the New page's, with the link to the rest at their end.

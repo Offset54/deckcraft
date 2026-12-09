@@ -50,6 +50,19 @@ pub const BASED_ON: &str =
 /// DeckCraft's copyright and licence, which the MIT and Apache-2.0 licences require to be kept.
 pub const UPSTREAM_COPYRIGHT: &str = "MIT OR Apache-2.0 · © 2026 ArtCraft Team and the DeckCraft contributors";
 
+/// SlideCraft's default agent folder, `Documents/SlideCraft/Agents`: where agents' files are opened
+/// and saved when the person has set no folder of their own. The suite's helper
+/// (`craft::control::agents::default_folder`) puts every app's folder under
+/// `Documents/ArtCraft/Agents/<app>`; SlideCraft is not an ArtCraft product, so it keeps a folder
+/// under its own name. `suite_default` is that helper's answer for any app name and
+/// `suite_parents` its number of folders between Documents and the app's folder; the Documents
+/// folder is taken from it, so both follow the same system rules. `None` when there is none.
+pub fn agent_folder(suite_default: Option<std::path::PathBuf>, suite_parents: usize) -> Option<std::path::PathBuf> {
+    let suite = suite_default?;
+    let documents = suite.ancestors().nth(suite_parents + 1)?;
+    Some(documents.join(NAME).join("Agents"))
+}
+
 /// Whether `path` names a native document, by its extension (either spelling, any case).
 pub fn is_native_path(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
@@ -58,6 +71,14 @@ pub fn is_native_path(path: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_agent_folder_is_slidecrafts_own_beside_the_suites() {
+        use std::path::PathBuf;
+        let suite = PathBuf::from("/home/me/Documents/ArtCraft/Agents/SlideCraft");
+        assert_eq!(super::agent_folder(Some(suite), 2), Some(PathBuf::from("/home/me/Documents/SlideCraft/Agents")));
+        assert_eq!(super::agent_folder(None, 2), None);
+    }
+
     use super::{APP_ID, BASED_ON, NAME, NATIVE_EXT, is_native_path};
 
     #[test]

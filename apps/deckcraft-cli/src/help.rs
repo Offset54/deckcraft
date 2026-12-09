@@ -156,14 +156,14 @@ Start the app with --control-token-file PATH to have it create or read that file
         usage: "mcp [--headless] [--when-closed launch|headless|error] [--sample] [--automation-read-root DIR]... [--automation-write-root DIR]... [--image-generator PROGRAM [--image-generator-arg ARG]... [--image-generator-timeout SECONDS]]",
         summary: "serve the commands to an agent over MCP on stdio",
         details: "Runs a Model Context Protocol server on stdin and stdout. Every tool call goes to the open SlideCraft
-window while AI agents may use it (ArtCraft Launcher > Settings > AI agents), found through the
+window while AI agents may use it (a suite launcher's AI agents switch), found through the
 connection file the window publishes in its settings folder: no port or token to configure, and a
 window opened after the session started is found too. Otherwise the call runs on a presentation
 without a window, and the session stays there, so its documents don't move under the agent: a
 window opened after a call ran without one is not used by that session. While agents may use SlideCraft but it is closed, the choice in Preferences > AI
 Integrations applies (open SlideCraft, work without a window in the agent folders, or an error);
 --when-closed overrides it. Files the open window opens and saves for agents stay in the agent
-folders set there (Documents/ArtCraft/Agents/DeckCraft when none is set); the agent_folders tool
+folders set there (Documents/SlideCraft/Agents when none is set); the agent_folders tool
 names them. --headless always works without a window. --sample opens the sample presentation
 without a window.
 

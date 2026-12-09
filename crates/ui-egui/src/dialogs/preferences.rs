@@ -251,15 +251,13 @@ impl AgentsPart {
     }
 
     /// The page: with the suite's `AI-MCP` flag, the framework's Agents page over the draft (the
-    /// ArtCraft Launcher's switch decides; the page has none of its own); without it, a line that
-    /// says so, as DeckCraft had no agent settings before the switch. Returns whether the draft changed.
+    /// suite launcher's switch decides; the page has none of its own); without it, a line that
+    /// says so, as the app had no agent settings before the switch. Returns whether the draft changed.
     fn show(&mut self, ui: &mut Ui) -> bool {
         if !self.mcp_flag {
-            craft::ui::display::Text::new(tl!(
-                "Agents use DeckCraft without a window. The ArtCraft Launcher's Settings › AI agents switch lets them into the open window once the suite's AI-MCP flag is on."
-            ))
-            .shade(craft::ui::display::Shade::Muted)
-            .show(ui);
+            craft::ui::display::Text::new(tl!("Agents use SlideCraft without a window, or in a window started with --control."))
+                .shade(craft::ui::display::Shade::Muted)
+                .show(ui);
             return false;
         }
         craft::automation::ui::agents::AgentsPage::new(crate::agents::PAGE, &mut self.draft, &self.status).mcp_flag(true).show(ui).changed
@@ -346,7 +344,7 @@ impl PreferencesModel for PreferencesDialog {
         let mut pages = vec![page];
         #[cfg(not(target_arch = "wasm32"))]
         if self.agents.is_some() {
-            let keywords = "agents AI MCP ArtCraft Launcher control port folders";
+            let keywords = "agents AI MCP control port folders";
             pages.push(PageSpec::custom(crate::agents::PAGE, crate::agents::PAGE_TITLE).keywords(keywords).resettable(false));
         }
         pages

@@ -921,7 +921,7 @@ impl SlideApp {
             // A file SlideCraft can't write (.pptm …) is never written in
             // place: Save asks for a new file instead, as an untitled document's Save does.
             let ext = Path::new(&name).extension().unwrap_or_default().to_string_lossy();
-            self.set_status(format!("DeckCraft can't save {original} in its file type; choose a name to save a copy as .{ext}"));
+            self.set_status(format!("SlideCraft can't save {original} in its file type; choose a name to save a copy as .{ext}"));
             own = None;
         }
         let bytes = match save_bytes(&snapshot, format) {
@@ -1110,7 +1110,7 @@ impl SlideApp {
                     // A document is never written under a name whose type DeckCraft can't write
                     // (a Save As typed back to .pptm): its bytes would not be that type.
                     let format = writable_format_for_path(&out.to_string_lossy()).ok_or_else(|| {
-                        format!("DeckCraft can't save the file type of {}; it saves as .{}", out.display(), WRITABLE_EXTENSIONS.join(", ."))
+                        format!("SlideCraft can't save the file type of {}; it saves as .{}", out.display(), WRITABLE_EXTENSIONS.join(", ."))
                     })?;
                     if format == format_for_path(name) {
                         bytes
