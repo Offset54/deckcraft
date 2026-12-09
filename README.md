@@ -1,5 +1,6 @@
 <p align="center">
-  <img src="assets/app-icon/hicolor/256x256/apps/ai.storyteller.deckcraft.png" width="128" height="128" alt="App icon: a presentation screen with a bar chart on an orange tile">
+  <img src="assets/app-icon/hicolor/256x256/apps/io.github.offset54.slidecraft.png" width="128" height="128" alt="SlideCraft's provisional mark: two stacked slides with a title bar and a rising chart on an indigo tile">
+  <br><sub><em>Provisional mark, awaiting the owner's approval; it may change before the first release.</em></sub>
 </p>
 
 <h1 align="center">SlideCraft</h1>
@@ -29,8 +30,10 @@
 > growing toward Figma Slides–class design tools: the plan and progress are in
 > [`docs/recon.md`](docs/recon.md) and [`docs/reports/`](docs/reports/).
 >
-> Its own documents use the `.slidecraft` extension; `.deckcraft` files open too, and both are the
-> same package. Crates and binaries keep DeckCraft's names (`deckcraft-cli`) so upstream changes
+> Its own documents use the `.slidecraft` extension, a documented archive
+> ([`docs/slidecraft-format.md`](docs/slidecraft-format.md)); `.deckcraft` files open and save too,
+> as DeckCraft's package. The [user guide](docs/user-guide.md) and the
+> [keyboard shortcuts](docs/shortcuts.md) describe SlideCraft itself. Crates and binaries keep DeckCraft's names (`deckcraft-cli`) so upstream changes
 > merge cleanly.
 >
 > **The rest of this README is DeckCraft's own** and describes its official builds and releases.
