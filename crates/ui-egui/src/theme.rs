@@ -35,6 +35,9 @@ pub struct Tokens {
     /// DeckCraft's accent (tabs underline, selected thumbnail, primary buttons).
     pub accent: Color32,
     pub accent_text: Color32,
+    /// The fill behind selected text and selected list items, which egui draws in
+    /// [`Tokens::accent_text`]: dark enough for 4.5:1 (SlideCraft Phase 8).
+    pub selection_fill: Color32,
     pub contextual: Color32,
     pub selection: Color32,
     pub handle_fill: Color32,
@@ -63,14 +66,19 @@ impl Tokens {
             canvas: Color32::from_rgb(0xF0, 0xF0, 0xF0),
             text: Color32::from_rgb(0x24, 0x24, 0x24),
             text_dim: Color32::from_rgb(0x5C, 0x5C, 0x5C),
-            text_faint: Color32::from_rgb(0x99, 0x99, 0x99),
+            // Faint text is still text (an empty pane's note, a hidden layer's name): 4.5:1 on
+            // every surface it sits on, so faint only next to `text` (SlideCraft Phase 8).
+            text_faint: Color32::from_rgb(0x63, 0x63, 0x63),
             border: Color32::from_rgb(0xD6, 0xD6, 0xD6),
             separator: Color32::from_rgb(0xE1, 0xE1, 0xE1),
             hover: Color32::from_rgb(0xEB, 0xEB, 0xEB),
             pressed: Color32::from_rgb(0xDE, 0xDE, 0xDE),
             selected: Color32::from_rgb(0xE6, 0xE6, 0xE6),
-            accent: Color32::from_rgb(0xD9, 0x5A, 0x1A),
+            // Links and notes are written in the accent, and white text sits on it: a deeper
+            // orange than DeckCraft's D95A1A, which reached 3.9:1 (SlideCraft Phase 8).
+            accent: Color32::from_rgb(0xAD, 0x43, 0x10),
             accent_text: Color32::WHITE,
+            selection_fill: Color32::from_rgb(0xAD, 0x43, 0x10),
             contextual: Color32::from_rgb(0xC2, 0x4E, 0x14),
             selection: Color32::from_rgb(0x7A, 0x7A, 0x7A),
             handle_fill: Color32::WHITE,
@@ -79,9 +87,11 @@ impl Tokens {
             caret: Color32::BLACK,
             text_selection: Color32::from_rgba_unmultiplied(0x5A, 0x8F, 0xE0, 90),
             field_bg: Color32::WHITE,
-            control: Color32::from_rgb(0xD6, 0xD6, 0xD6),
-            control_hover: Color32::from_rgb(0xC8, 0xC8, 0xC8),
-            control_pressed: Color32::from_rgb(0xBC, 0xBC, 0xBC),
+            // 3:1 against the card and the chrome (WCAG 1.4.11), as a box without an outline
+            // has only its fill to show where it is (SlideCraft Phase 8).
+            control: Color32::from_rgb(0x8A, 0x8A, 0x8A),
+            control_hover: Color32::from_rgb(0x7F, 0x7F, 0x7F),
+            control_pressed: Color32::from_rgb(0x73, 0x73, 0x73),
             shadow: Color32::from_black_alpha(28),
         }
     }
@@ -94,15 +104,18 @@ impl Tokens {
             text_field: Color32::from_rgb(0x2A, 0x2A, 0x2A),
             canvas: Color32::from_rgb(0x1E, 0x1E, 0x1E),
             text: Color32::from_rgb(0xEE, 0xEE, 0xEE),
-            text_dim: Color32::from_rgb(0xBB, 0xBB, 0xBB),
-            text_faint: Color32::from_rgb(0x88, 0x88, 0x88),
+            text_dim: Color32::from_rgb(0xC8, 0xC8, 0xC8),
+            text_faint: Color32::from_rgb(0xB8, 0xB8, 0xB8),
             border: Color32::from_rgb(0xD6, 0xD6, 0xD6),
             separator: Color32::from_rgb(0x48, 0x48, 0x48),
             hover: Color32::from_rgb(0x40, 0x40, 0x40),
             pressed: Color32::from_rgb(0x4C, 0x4C, 0x4C),
             selected: Color32::from_rgb(0x47, 0x47, 0x47),
-            accent: Color32::from_rgb(0xF2, 0x6B, 0x1D),
+            // Lighter than DeckCraft's F26B1D for text on the dark panes; selected text sits on
+            // a deeper fill instead (SlideCraft Phase 8).
+            accent: Color32::from_rgb(0xFF, 0xA0, 0x66),
             accent_text: Color32::WHITE,
+            selection_fill: Color32::from_rgb(0xA8, 0x44, 0x0D),
             contextual: Color32::from_rgb(0xF5, 0x8A, 0x4B),
             selection: Color32::from_rgb(0xF2, 0x6B, 0x1D),
             handle_fill: Color32::WHITE,
@@ -111,9 +124,9 @@ impl Tokens {
             caret: Color32::BLACK,
             text_selection: Color32::from_rgba_unmultiplied(0x5A, 0x8F, 0xE0, 90),
             field_bg: Color32::from_rgb(0x2A, 0x2A, 0x2A),
-            control: Color32::from_rgb(0x2A, 0x2A, 0x2A),
-            control_hover: Color32::from_rgb(0x40, 0x40, 0x40),
-            control_pressed: Color32::from_rgb(0x4C, 0x4C, 0x4C),
+            control: Color32::from_rgb(0x80, 0x80, 0x80),
+            control_hover: Color32::from_rgb(0x8A, 0x8A, 0x8A),
+            control_pressed: Color32::from_rgb(0x94, 0x94, 0x94),
             shadow: Color32::from_black_alpha(90),
         }
     }
@@ -139,7 +152,7 @@ pub fn apply(ctx: &egui::Context, t: &Tokens) {
     v.window_stroke = Stroke::new(1.0, t.card_border);
     v.window_corner_radius = CornerRadius::same(10);
     v.menu_corner_radius = CornerRadius::same(8);
-    v.selection.bg_fill = t.accent.gamma_multiply(0.85);
+    v.selection.bg_fill = t.selection_fill;
     v.selection.stroke = Stroke::new(1.0, t.accent_text);
     v.hyperlink_color = t.accent;
     v.override_text_color = Some(t.text);
@@ -273,12 +286,38 @@ pub fn app_sizes() -> std::sync::Arc<craft::theme::AppSizes> {
     SIZES.clone()
 }
 
+/// SlideCraft's accent in the interface: the panes' light accent, which white text reads on at
+/// 4.5:1 ([`Tokens::light`]).
+pub const ACCENT: [u8; 3] = [0xAD, 0x43, 0x10];
+
+/// The interface theme (SlideCraft Phase 8): the suite's default theme with SlideCraft's accent
+/// seed, and without two of its dark-mode pins, `text.faint` and `state.pressed`, so the theme's own
+/// contrast pass places them. As built in, the suite theme failed 15 of its own contrast checks in
+/// standard contrast (white on its fixed accent at 3.3:1; faint text on raised panels at 3.9:1 in
+/// dark); this one fails none (`the_suite_theme_passes_its_contrast_checks_in_light_and_dark`).
+pub fn interface_theme() -> std::sync::Arc<craft::theme::ThemeDef> {
+    static THEME: std::sync::LazyLock<std::sync::Arc<craft::theme::ThemeDef>> = std::sync::LazyLock::new(|| {
+        let themes = craft::theme::builtins();
+        let base = themes.iter().find(|t| t.id.as_str() == craft::theme::SUITE_DEFAULT).unwrap_or(&themes[0]);
+        let [r, g, b] = ACCENT;
+        let mut theme = base.with_accent(craft::theme::Rgba([r, g, b, 255]));
+        for token in [craft::theme::ColorToken::TextFaint, craft::theme::ColorToken::StatePressed] {
+            theme.pins.dark.colors.remove(&token);
+            for app in theme.apps.values_mut() {
+                app.pins.dark.colors.remove(&token);
+            }
+        }
+        std::sync::Arc::new(theme)
+    });
+    THEME.clone()
+}
+
 /// The app's root values before the frame's own: [`RootEnv`](craft::ui::runtime::env::RootEnv) with DeckCraft's sizes,
 /// and number fields that write their number and unit as one run at their start, to two decimals ("1.39″", "0.75 pt")
 /// and whole percents, as the old app's fields did. Value menus (Zoom, Change Colors, Paste) mark their current value
 /// with the selection fill and no radio circles, as the old app's plain lists did.
 pub fn root_env() -> craft::ui::runtime::env::RootEnv {
-    let mut root = craft::ui::runtime::env::RootEnv::new();
+    let mut root = craft::ui::runtime::env::RootEnv::new().library_theme(interface_theme());
     root.sizes = app_sizes();
     root.values.set(craft::ui::text::NumberLook::Inline);
     root.values.set(craft::ui::text::NumberPrecision::Hundredths);
@@ -510,5 +549,73 @@ mod tests {
     fn the_apps_sizes_file_is_accepted() {
         let sizes = craft::theme::AppSizes::parse(include_bytes!("sizes.json")).expect("sizes.json is valid");
         assert!(!sizes.is_empty());
+    }
+
+    fn ratio(a: egui::Color32, b: egui::Color32) -> f64 {
+        let c = |c: egui::Color32| craft::theme::Rgba([c.r(), c.g(), c.b(), 255]);
+        craft::theme::contrast_ratio(c(a), c(b))
+    }
+
+    /// SlideCraft Phase 8: in Light and Dark, the app's own panes (Variables, Assets, Frame,
+    /// Reading Order, Comments) keep text at 4.5:1 and controls at 3:1 against every surface they sit
+    /// on (WCAG 1.4.3 and 1.4.11). The pairs are the ones the panes draw.
+    #[test]
+    fn the_panes_meet_wcag_aa_in_light_and_dark() {
+        let mut failures = Vec::new();
+        for t in [Tokens::light(), Tokens::dark()] {
+            let mode = if t.dark { "dark" } else { "light" };
+            let surfaces = [("chrome", t.chrome), ("card", t.card), ("hover", t.hover), ("selected row", t.selected)];
+            let mut check = |what: &str, fg: egui::Color32, bg: (&str, egui::Color32), min: f64| {
+                let r = ratio(fg, bg.1);
+                if r < min {
+                    failures.push(format!("{mode}: {what} on {} is {r:.2}:1, under {min}:1", bg.0));
+                }
+            };
+            for bg in surfaces {
+                check("text", t.text, bg, 4.5);
+                check("dim text", t.text_dim, bg, 4.5);
+                check("faint text", t.text_faint, bg, 4.5);
+                // Links (egui's hyperlink colour) and the Reading Order pane's "needs alt text" note.
+                check("accent text", t.accent, bg, 4.5);
+            }
+            for bg in [("field", t.field_bg), ("text field", t.text_field)] {
+                check("field text", t.text, bg, 4.5);
+            }
+            // Selected text and selected items: egui draws them in the selection stroke on the fill.
+            check("selected text", t.accent_text, ("selection", t.selection_fill), 4.5);
+            for bg in [("chrome", t.chrome), ("card", t.card)] {
+                // Check boxes, radio buttons and slider rails have no outline: the fill is their edge.
+                check("control fill", t.control, bg, 3.0);
+            }
+            // A ticked box's mark on its fill.
+            check("check mark", t.text, ("control", t.control), 3.0);
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    /// SlideCraft Phase 8: the craft components (ribbon, menus, dialogs, File pages, presenter
+    /// view) draw from the suite theme the app resolves, in Light and Dark, standard and high
+    /// contrast, both densities. None of its contrast checks may fail.
+    #[test]
+    fn the_suite_theme_passes_its_contrast_checks_in_light_and_dark() {
+        use craft::theme::{AppId, Appearance, Contrast, Mode, Size, TextSize};
+        let theme = super::interface_theme();
+        assert_eq!(super::root_env().theme_id(), &theme.id, "the window draws from this theme");
+        let app = AppId::parse("deckcraft").expect("an app id");
+        let mut failures = Vec::new();
+        for app in [None, Some(&app)] {
+            for mode in [Mode::Light, Mode::Dark] {
+                for contrast in [Contrast::Standard, Contrast::High] {
+                    for size in [Size::Compact, Size::Comfortable] {
+                        let appearance = Appearance { mode, contrast, size, text_size: TextSize::Small, reduced_motion: false };
+                        for w in craft::theme::resolve(&theme, appearance, app).warnings {
+                            failures
+                                .push(format!("{mode:?}/{contrast:?}/{size:?}: {:?} on {:?} is {:.2}:1, under {}:1", w.fg, w.bg, w.ratio, w.minimum));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{} ({} failures):\n{}", theme.id.as_str(), failures.len(), failures.join("\n"));
     }
 }

@@ -42,13 +42,18 @@ pub(crate) fn variables(app: &mut SlideApp, ui: &mut Ui) {
         st.collection = ds.collections.first().map(|c| c.id);
     }
     ui.horizontal(|ui| {
-        ui.label("Collection");
+        // The label names the list for screen readers (SlideCraft Phase 8).
+        let label = ui.label("Collection").id;
         let current = st.collection.and_then(|c| ds.collection(c)).map(|c| c.name.clone()).unwrap_or_else(|| "None".into());
-        egui::ComboBox::from_id_salt("var-collection").selected_text(current).show_ui(ui, |ui| {
-            for c in &ds.collections {
-                ui.selectable_value(&mut st.collection, Some(c.id), &c.name);
-            }
-        });
+        egui::ComboBox::from_id_salt("var-collection")
+            .selected_text(current)
+            .show_ui(ui, |ui| {
+                for c in &ds.collections {
+                    ui.selectable_value(&mut st.collection, Some(c.id), &c.name);
+                }
+            })
+            .response
+            .labelled_by(label);
         if let Some(coll) = st.collection.and_then(|c| ds.collection(c)) {
             let coll_id = coll.id;
             ui.menu_button("⋯", |ui| {
@@ -118,19 +123,23 @@ pub(crate) fn variables(app: &mut SlideApp, ui: &mut Ui) {
         .on_hover_text("Rename or delete a mode");
     });
     ui.horizontal(|ui| {
-        ui.label("This slide");
+        let label = ui.label("This slide").id;
         let own = slide_modes.iter().find(|(c, _)| *c == coll.id).map(|(_, m)| *m);
         let text = own.and_then(|m| coll.mode(m)).map_or_else(|| "Follow deck".to_string(), |m| m.name.clone());
-        egui::ComboBox::from_id_salt("var-slide-mode").selected_text(text).show_ui(ui, |ui| {
-            if ui.selectable_label(own.is_none(), "Follow deck").clicked() && own.is_some() {
-                run(app, "variable.mode", json!({"collection": coll.id, "mode": null, "slides": [slide_index]}));
-            }
-            for m in &coll.modes {
-                if ui.selectable_label(own == Some(m.id), &m.name).clicked() && own != Some(m.id) {
-                    run(app, "variable.mode", json!({"collection": coll.id, "mode": m.id, "slides": [slide_index]}));
+        egui::ComboBox::from_id_salt("var-slide-mode")
+            .selected_text(text)
+            .show_ui(ui, |ui| {
+                if ui.selectable_label(own.is_none(), "Follow deck").clicked() && own.is_some() {
+                    run(app, "variable.mode", json!({"collection": coll.id, "mode": null, "slides": [slide_index]}));
                 }
-            }
-        });
+                for m in &coll.modes {
+                    if ui.selectable_label(own == Some(m.id), &m.name).clicked() && own != Some(m.id) {
+                        run(app, "variable.mode", json!({"collection": coll.id, "mode": m.id, "slides": [slide_index]}));
+                    }
+                }
+            })
+            .response
+            .labelled_by(label);
     });
     ui.horizontal(|ui| {
         ui.add(egui::TextEdit::singleline(&mut st.new_mode).hint_text("New mode").desired_width(140.0));

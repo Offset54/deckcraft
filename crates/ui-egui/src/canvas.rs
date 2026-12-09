@@ -16,6 +16,7 @@ use egui::{Rect, Ui};
 
 use crate::SlideApp;
 
+pub(crate) mod access;
 pub(crate) mod context_menu;
 pub(crate) mod guides;
 pub(crate) mod handles;
@@ -90,6 +91,7 @@ pub(crate) fn show(app: &mut SlideApp, ui: &mut Ui) {
             prompt.show_at(ui, Rect::from_center_size(body.rect.center(), extent));
         }
         picture::show(app, ui, &space);
+        access::publish(app, ui, &space);
         app.perf.render_ms = app.picture.last_render_ms;
         media::show_frames(app, ui, &space);
         if !app.anim_preview_active() {

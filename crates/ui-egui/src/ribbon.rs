@@ -96,7 +96,7 @@ fn contextual(app: &SlideApp) -> Vec<&'static str> {
 }
 
 // This is an existing saved/control-channel key, not the displayed label.
-const DIAGRAM_TAB_ID: &str = "SmartArt Design";
+pub(crate) const DIAGRAM_TAB_ID: &str = "SmartArt Design";
 
 fn tab_label(id: &str) -> &str {
     if id == DIAGRAM_TAB_ID { "Diagram Design" } else { id }
@@ -238,13 +238,73 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
             let _ = qat::add(app, &pick.id, &pick.params, Some((pick.label, false)), Icon::from_name(&pick.icon));
         }
     }
+    let chosen = keytips(app, ui, &output);
+    // The File tab's key tip (Alt+F among them) opens the File view for the keyboard, as Alt+F did.
+    if chosen == Some(TabKey::File) {
+        let _ = app.run("app.backstage", json!({"page": "home", "keyboard": true}));
+        return;
+    }
     // A click on a tab comes back as the shown tab; `picked` is the overflow menu's choice.
-    if let Some(key) = output.picked.or(output.shown) {
+    if let Some(key) = chosen.or(output.picked).or(output.shown) {
         match key {
             TabKey::File => app.open_backstage(crate::backstage::Page::Home),
             TabKey::Tab(id) => app.ui.tab = id.into(),
         }
     }
+}
+
+/// The ribbon's key tips (SlideCraft Phase 8): a lone Alt or F10 (F10 only on macOS) badges each
+/// tab with a letter; typing it opens the tab and badges its controls, and typing a control's
+/// letters runs it. So every ribbon command is reachable without a mouse. Alt with a tab's letter
+/// opens the tab at once; the File tab keeps F, as Alt+F opens the File view. The letters come
+/// from the captions in the interface language. Returns the tab the keys chose.
+fn keytips(app: &SlideApp, ui: &mut Ui, output: &craft::menu::ribbon::RibbonOutput<TabKey>) -> Option<TabKey> {
+    use craft::menu::{KeytipControl, Keytips};
+    use craft::ui::runtime::env::Label;
+    if app.show.is_some() {
+        return None;
+    }
+    let captions: Vec<(TabKey, String)> = tab_entries(app).into_iter().map(|entry| (entry.key, tl!(entry.label).to_string())).collect();
+    let folder = craft::i18n::Folder::new(crate::i18n::current().code());
+    let shown: Vec<(TabKey, String, egui::Id)> = output
+        .tab_ids
+        .iter()
+        .filter_map(|(key, id)| captions.iter().find(|(k, _)| k == key).map(|(_, caption)| (*key, caption.clone(), *id)))
+        .collect();
+    let wanted: Vec<(&str, Option<&str>)> = shown.iter().map(|(key, caption, _)| (caption.as_str(), (*key == TabKey::File).then_some("F"))).collect();
+    let letters = craft::keymap::mnemonic::assign_keytips(&wanted, &[], &folder);
+    let tabs: Vec<(Label, &str, egui::Id)> =
+        shown.iter().zip(&letters).map(|((_, caption, id), badge)| (Label::from(caption.clone()), badge.as_str(), *id)).collect();
+    // The shown tab's controls, once each, with the name a screen reader gives them.
+    let mut seen = std::collections::HashSet::new();
+    let labelled: Vec<(craft::keymap::CommandRef, String)> = output
+        .controls
+        .iter()
+        .flat_map(|record| record.elements.iter())
+        .filter_map(|element| element.command.clone())
+        .filter(|command| seen.insert((command.id.clone(), command.params.to_string())))
+        .map(|command| {
+            let label = commands::resolve(ui.ctx(), command.clone()).label.replace('\n', " ");
+            (command, label)
+        })
+        .collect();
+    let controls: Vec<KeytipControl<'_>> = labelled.iter().map(|(command, label)| KeytipControl::new(command.clone(), label, None)).collect();
+    // What the keys reach on this tab, for `ui.inspect` and the keyboard coverage test.
+    let keyed: Vec<(String, String)> = labelled.iter().map(|(command, label)| (command.id.clone(), label.clone())).collect();
+    ui.ctx().data_mut(|d| d.insert_temp(keyed_id(), std::sync::Arc::new(keyed)));
+    let places: Vec<std::sync::Arc<craft::ui::runtime::inspect::Recorded>> = output.controls.iter().cloned().collect();
+    let out = Keytips::new(true).tabs(&tabs).controls(&controls).places(&places).show_over(ui);
+    let badge = out.tab?;
+    shown.iter().zip(&letters).find(|(_, letters)| **letters == badge).map(|((key, _, _), _)| *key)
+}
+
+fn keyed_id() -> egui::Id {
+    egui::Id::unique("slidecraft.ribbon.keyed")
+}
+
+/// The ids and names of the commands the ribbon's key tips reach on the tab shown last pass.
+pub(crate) fn keyed_commands(ctx: &egui::Context) -> std::sync::Arc<Vec<(String, String)>> {
+    ctx.data(|d| d.get_temp(keyed_id())).unwrap_or_default()
 }
 
 /// Reads the shown root ribbon row's scroll authority, including pending jumps.

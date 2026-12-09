@@ -145,7 +145,7 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
         painter.rect_stroke(
             tick,
             CornerRadius::same(2),
-            Stroke::new(1.0, if tick_resp.hovered() { t.accent } else { t.border }),
+            Stroke::new(1.0, if tick_resp.hovered() { t.accent } else { t.control }),
             egui::StrokeKind::Inside,
         );
         if read {
