@@ -1,5 +1,13 @@
 # SlideCraft: handoff
 
+Status on 2026-12-09: **ready for Phase 8 once the owner-only steps are done**
+([`reports/pre-phase-8-gaps.md`](reports/pre-phase-8-gaps.md) §7: enable the PR's CI workflows,
+the installer checklist on real machines, the provisional mark, #4410, the PowerPoint and
+`fetch.ps1` checks, merging draft PR #1, stale branches). Every gap closable from the cloud is
+closed on the PR branch: a provisional SlideCraft mark, agent text without the ArtCraft Launcher,
+pane and menu places for palette-only commands, the installer patch rebased (still held), and
+corpus, veraPDF and bench re-runs all passing.
+
 Status on 2026-12-08: **upstream DeckCraft is merged** (`680f2bb`, 800 commits) on `claude/upstream-merge-craft-libs-fork`, with every craft-libs crate on the `Offset54/craft-libs` fork (decision 023: the owner moved decision 020's 2026-12-14 date up and turned that scheduled check off). Every open question is answered (decisions 010–023). Next: one PR of the stack into `main` (017, needs the owner's word), then Phase 8 once the owner says go. Start here if you know nothing about this project.
 
 ## Goal
@@ -110,6 +118,7 @@ Earlier questions (all decided now; context in [`recon.md`](recon.md) §11 and
 | 5: presenting | Done on `claude/phase-5-presenting` (now the most complete branch): Smart Animate matching layers by stable node id and layer name through auto layout frames and component variants, mapped to PowerPoint's Morph; Rehearse Timings with Pause, Repeat and one undo step; talk length and pace in the presenter view; polls, alignment scales and prototype links behind the Labs flag; a 16.7 ms frame budget for Smart Animate and Morph on a 100-slide deck (2.4 ms and 3.8 ms median at 1×); decision 008 answered its open questions | [`reports/phase-5.md`](reports/phase-5.md), [`decisions/008-phase-4-5-open-questions.md`](decisions/008-phase-4-5-open-questions.md) |
 | 6: import/export | Done on `claude/phase-6-import-export` (with decision 008 merged; included in Phase 7's branch): the native `.slidecraft` archive (versioned, migration from the DeckCraft package, spec in [`slidecraft-format.md`](slidecraft-format.md), `file.inspectNative`, `deckcraft-cli inspect`); PDF/X-4 and PDF/A-2b (veraPDF passes PDF/A-2b on every sample and all 14 corpus decks); `.fig` frames and IDML pages imported as slides (`deckcraft-import`, `file.importDesign`); budgets: save/open a 100-slide archive 8 / 18.5 ms, PDF/X-4 export 3.6 s | [`reports/phase-6.md`](reports/phase-6.md) |
 | 7: comments, plugins, AI hooks | Done on `claude/phase-7-extensibility` (now the most complete branch): comments pinned to slides and layers (pins follow their layer; threads, resolve, reopen; `.pptx` and archive), sandboxed WebAssembly plugins (FigCraft's metered interpreter; fuel, memory and time limits; commands only, one undo step; files only when granted; sample plugin; [`plugins.md`](plugins.md)), the opt-in image-generation hook (a local program the user sets up; [`image-generation.md`](image-generation.md)), `make_deck` through MCP (an outline into a deck on commands only; four command-surface gaps fixed); budgets: 20-slide outline 57 ms, plugin call overhead 0.66 µs | [`reports/phase-7.md`](reports/phase-7.md) |
+| Pre-8 gaps | Done from the cloud (2026-12-09); owner steps left | [`reports/pre-phase-8-gaps.md`](reports/pre-phase-8-gaps.md) |
 | 8 | Not started | The brief, §4 |
 
 ## `.pptx` corpus
@@ -126,7 +135,7 @@ Earlier questions (all decided now; context in [`recon.md`](recon.md) §11 and
 
 | What | Where |
 |---|---|
-| Main branch for the work | `Offset54/deckcraft` `claude/upstream-merge-craft-libs-fork` (2026-12-08): upstream DeckCraft merged on the craft-libs fork, on top of `claude/pre-phase-8-decisions`. Before it: `claude/phase-7-extensibility`. It contains `claude/phase-6-import-export` and, through it, every earlier branch: `claude/phase-5-presenting`, `claude/phase-4-design-system`, `claude/new-session-lm99ab` (Phases 0–2 and the corpus fixes), `claude/phase-3-canvas` and `claude/owner-decisions`. The fork's `main` is still at 2026-11-13. No PR |
+| Main branch for the work | `Offset54/deckcraft` `claude/upstream-merge-craft-libs-fork` (2026-12-08): upstream DeckCraft merged on the craft-libs fork, on top of `claude/pre-phase-8-decisions`. Before it: `claude/phase-7-extensibility`. It contains `claude/phase-6-import-export` and, through it, every earlier branch: `claude/phase-5-presenting`, `claude/phase-4-design-system`, `claude/new-session-lm99ab` (Phases 0–2 and the corpus fixes), `claude/phase-3-canvas` and `claude/owner-decisions`. The fork's `main` is still at 2026-11-13. Draft PR [#1](https://github.com/Offset54/deckcraft/pull/1) into `main` since 2026-12-09 |
 | Key commits | `87d4bbb` Phase 0 · `86be392` upstream v0.19.0 merge · `d16f329` Phase 1 report · `efe1de7` SlideCraft rebrand · `528c9d9` decision 001 corpus update · `15094d8` Phase 4 with owner decisions · `ce95dfe` `14cf576` `5080fde` Phase 5 arcs · `f3f9060` (P6.1–P6.2) `eb58f9d` (P6.3) `c344e99` (P6.4) Phase 6 arcs · `739f863` decision 008 · `618dfa7` its merge into Phase 6 · `1795618` `3b34b96` `995dc07` `2946834` Phase 7 arcs (P7.1–P7.4) |
 | Corpus docs branch | `claude/pptx-corpus-manifest` at `e1504e7`, already merged here |
 | Brief's first commit | `claude/pensive-gates-mw50t6` at `4e7ddd2`; the same file is in this branch |

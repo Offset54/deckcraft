@@ -189,9 +189,22 @@ SlideCraft control was moved onto them:
 | Colour menus | Recent Colors row in upstream's shared colour menu; More Colors and Eyedropper colours join it |
 | Help | Check for Updates stays off (decision 018) on top of upstream's Nightly rule |
 
-Upstream has no menu bar any more; SlideCraft's menu entries (Grid View, Variables, Assets,
-frames, components) are commands with menu paths, found in the command palette, and Grid View
-keeps its Cmd+Alt+B chord.
+Upstream has no menu bar any more. Of the old menu bar's 91 entries, every SlideCraft one has a
+ribbon, pane, context-menu or shortcut path on upstream's interface (Grid View keeps its Cmd+Alt+B
+chord; Variables and Assets are View panes; frames and components are in the Format and Assets
+panes); the one entry left without a path is upstream's own Right-to-Left Text Direction
+(`format.rtl`). SlideCraft commands that never had a path outside the palette got one on
+2026-12-09 ([pre-Phase 8 gaps](reports/pre-phase-8-gaps.md)):
+
+| Where | Commands |
+|---|---|
+| Variables pane, "⋯" beside the collection and beside the modes | `variable.renameCollection`, `variable.deleteCollection`, `variable.renameMode`, `variable.deleteMode` |
+| Assets pane, each component's "⋯" | `component.update` (rename), `component.addProperty`, `component.removeProperty`, `component.delete` |
+| Home ▸ Text Styles | New Style from Selection (`style.define`, `style.apply`, `style.matchSelection`), Delete Style (`style.delete`), Bind Size / Color to Variable (`style.bind`) |
+| Format pane ▸ Size ▸ Poll / Alignment Scale (Labs) | `interactive.set`, `interactive.reset` |
+
+Still palette or MCP only: `comment.attach` (a new comment already pins to the selected layer),
+upstream's `comment.edit` and `comment.move`, and queries such as `variable.list` that only read.
 
 The settings folder is SlideCraft's own (`SlideCraft` on macOS and Windows, `slidecraft` on
 Linux), as before, under upstream's new settings layer.

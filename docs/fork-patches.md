@@ -96,11 +96,12 @@ They are not in #4410 and would go upstream as their own PRs; nothing has been p
    inside the About window's draw function. It moved into `custom_build_notice(label)`, the same
    shape as patch 10's `custom_build_updater`, and a test covers both arms. The About window draws
    the same text as before.
-2. **Patch 11 covers the About window only.** The product is still called DeckCraft everywhere and
-   links to `getartcraft.com` (`engine/src/links.rs`, the Windows installer's `ArtCraft` program
-   folder in `packaging/windows/deckcraft.wxs`, the Discord link in the backstage). No ArtCraft
-   logo is compiled into the app: the marks live only in `docs/brand/` and `README.md`. A renamed
-   product needs all of these replaced (`docs/recon.md` §8).
+2. **Patch 11 covers the About window only.** *Since then:* the product is SlideCraft
+   (decision 001, `deckcraft_model::brand`), its links go to `Offset54/deckcraft`, its About and
+   Backstage show SlideCraft's own provisional mark, and its agent text no longer names the
+   ArtCraft Launcher (2026-12-09). The Windows installer's `ArtCraft` program folder and the other
+   installer names change with the held installer identity patch (decision 007). No ArtCraft logo
+   is compiled into the app: the marks live only in `docs/brand/` and `README.md`.
 3. **The fork's convention about upstream progress documents.** `ROADMAP.md`, `docs/gaps.md` and
    `docs/parity-checklist.md` are deliberately left as the official release has them, so that
    moving the patches onto the next release does not conflict. New work in this fork records its
@@ -114,3 +115,4 @@ They are not in #4410 and would go upstream as their own PRs; nothing has been p
 | 2026-11-17 | After adding patch 11's test: `cargo xtask ci` | All 8 steps passed (fmt, pdf-deps, clippy, test, doctest, assets, layers, wasm); the new test is among them |
 | 2026-11-18 | `cargo xtask ci` after merging upstream `main` v0.19.0 (`86be392`) | All 8 steps passed; 2,179 tests, 0 failed |
 | 2026-12-08 | `cargo xtask ci` after merging upstream `main` (`680f2bb`) on the craft-libs fork (decision 023) | All 8 steps passed; 2,685 tests, 0 failed. The patch tests were moved onto upstream's new test harness and interface; each still checks what it did |
+| 2026-12-09 | `cargo xtask ci` after the pre-Phase 8 gap fixes (`70da129`) | All 8 steps passed; 2,687 tests, 0 failed |
