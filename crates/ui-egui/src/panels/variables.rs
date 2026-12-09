@@ -17,6 +17,8 @@ struct PaneState {
     new_kind: usize,
     new_collection: String,
     new_mode: String,
+    /// The new name typed in a Rename menu (collection or mode).
+    rename: String,
 }
 
 const KINDS: [(VarKind, &str); 4] =
@@ -47,6 +49,24 @@ pub(crate) fn variables(app: &mut SlideApp, ui: &mut Ui) {
                 ui.selectable_value(&mut st.collection, Some(c.id), &c.name);
             }
         });
+        if let Some(coll) = st.collection.and_then(|c| ds.collection(c)) {
+            let coll_id = coll.id;
+            ui.menu_button("⋯", |ui| {
+                if rename_row(ui, &mut st.rename, "Rename Collection") {
+                    run(app, "variable.renameCollection", json!({"collection": coll_id, "name": st.rename.trim()}));
+                    st.rename.clear();
+                    ui.close();
+                }
+                ui.separator();
+                if ui.button("Delete Collection").on_hover_text("Its variables go too; what used them keeps its current look").clicked() {
+                    run(app, "variable.deleteCollection", json!({"collection": coll_id}));
+                    st.collection = None;
+                    ui.close();
+                }
+            })
+            .response
+            .on_hover_text("Rename or delete this collection");
+        }
     });
     ui.horizontal(|ui| {
         ui.add(egui::TextEdit::singleline(&mut st.new_collection).hint_text("New collection").desired_width(140.0));
@@ -77,6 +97,25 @@ pub(crate) fn variables(app: &mut SlideApp, ui: &mut Ui) {
                 run(app, "variable.mode", json!({"collection": coll.id, "mode": m.id}));
             }
         }
+        ui.menu_button("⋯", |ui| {
+            for m in &coll.modes {
+                ui.menu_button(&m.name, |ui| {
+                    if rename_row(ui, &mut st.rename, "Rename Mode") {
+                        run(app, "variable.renameMode", json!({"collection": coll.id, "mode": m.id, "name": st.rename.trim()}));
+                        st.rename.clear();
+                        ui.close();
+                    }
+                    ui.separator();
+                    // A collection keeps at least one mode.
+                    if ui.add_enabled(coll.modes.len() > 1, egui::Button::new("Delete Mode")).clicked() {
+                        run(app, "variable.deleteMode", json!({"collection": coll.id, "mode": m.id}));
+                        ui.close();
+                    }
+                });
+            }
+        })
+        .response
+        .on_hover_text("Rename or delete a mode");
     });
     ui.horizontal(|ui| {
         ui.label("This slide");
@@ -159,6 +198,18 @@ pub(crate) fn variables(app: &mut SlideApp, ui: &mut Ui) {
         }
     }
     ui.data_mut(|d| d.insert_temp(id, st));
+}
+
+/// A name field and its Rename button, in a menu. True when the button was pressed (or Enter typed)
+/// with a name in the field.
+fn rename_row(ui: &mut Ui, name: &mut String, label: &str) -> bool {
+    ui.horizontal(|ui| {
+        let field = ui.add(egui::TextEdit::singleline(name).hint_text("New name").desired_width(120.0));
+        let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let pressed = ui.add_enabled(!name.trim().is_empty(), egui::Button::new(label)).clicked();
+        (entered || pressed) && !name.trim().is_empty()
+    })
+    .inner
 }
 
 fn bind_menu(app: &mut SlideApp, ui: &mut Ui, var: u32, kind: VarKind) {

@@ -22,6 +22,7 @@ mod designer;
 mod effect_presets;
 pub mod format_shape;
 mod frame_section;
+mod interactive_section;
 mod preset_grid;
 mod reading_order;
 // PLAN: plan error: panels-w13 must supply panels/revisions.rs and revisions(app, ui).

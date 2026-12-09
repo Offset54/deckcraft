@@ -271,6 +271,8 @@ pub(super) fn format_shape(app: &mut SlideApp, ui: &mut Ui) {
                 // SlideCraft: frame, auto layout and constraints.
                 if single {
                     super::frame_section::frame_section(app, ui, &sh);
+                    // SlideCraft Labs: a poll's or scale's words and votes.
+                    super::interactive_section::interactive_section(app, ui, &sh);
                 }
             }
             "text" => text_tab(app, ui, &sh),

@@ -410,7 +410,47 @@ fn styles_menu(app: &mut SlideApp, ui: &mut Ui, st: &Value) {
             Divider::horizontal().show(ui);
         }
         MenuItem::command("style.matchSelection").label(Word::plain(tl!("Update Style to Match Selection"))).show(ui);
+        text_style_edits(app, ui, cur_p.as_deref());
     });
+}
+
+/// The Text Styles menu's own edits (SlideCraft): a new paragraph style from the caret
+/// paragraph, deleting a deck style, and binding the current paragraph style's size or colour to
+/// a variable. Each runs `style.*` commands, as an agent would through MCP.
+fn text_style_edits(app: &mut SlideApp, ui: &mut Ui, current: Option<&str>) {
+    use deckcraft_model::variables::VarKind;
+    let Some(doc) = app.session.active() else { return };
+    let deck_styles: Vec<Entry<String>> = doc.doc.text_styles.iter().map(|s| Entry::new(s.id.clone(), s.name.clone())).collect();
+    let taken: Vec<String> = doc.doc.all_text_styles().into_iter().map(|s| s.id).collect();
+    let vars = doc.doc.design_system().map(|d| d.variables.clone()).unwrap_or_default();
+    let can_match = commands::resolve(ui.ctx(), "style.matchSelection").enabled;
+    Divider::horizontal().show(ui);
+    if MenuItem::new(Word::plain(tl!("New Style from Selection"))).enabled(can_match).show(ui).ran {
+        let n = (1..).find(|n| !taken.iter().any(|t| *t == format!("style-{n}"))).unwrap_or(1);
+        let id = format!("style-{n}");
+        // Define, apply to the caret paragraph, then take its look.
+        let made = app.run("style.define", json!({"id": id, "name": format!("Style {n}"), "kind": "paragraph"})).is_ok()
+            && app.run("style.apply", json!({"id": id})).is_ok();
+        if made {
+            let _ = app.run("style.matchSelection", json!({"id": id}));
+        }
+    }
+    if !deck_styles.is_empty()
+        && let Some(id) = Menu::inline(Word::plain(tl!("Delete Style"))).pick(ui, &deck_styles).picked
+    {
+        let _ = app.run("style.delete", json!({"id": id}));
+    }
+    let Some(style) = current else { return };
+    for (field, kind, heading) in [("fontSize", VarKind::Number, "Bind Size to Variable"), ("color", VarKind::Color, "Bind Color to Variable")] {
+        let mut rows: Vec<Entry<String>> = vec![Entry::new(String::new(), tl!("No Variable").to_string())];
+        rows.extend(vars.iter().filter(|v| v.kind == kind).map(|v| Entry::new(v.id.to_string(), v.name.clone())));
+        if rows.len() > 1
+            && let Some(var) = Menu::inline(Word::plain(tl!(heading))).pick(ui, &rows).picked
+        {
+            let variable = var.parse::<u32>().map_or(Value::Null, |v| json!(v));
+            let _ = app.run("style.bind", json!({"id": style, "field": field, "variable": variable}));
+        }
+    }
 }
 
 /// The paragraph composer, hyphenation, the baseline grid and optical margins

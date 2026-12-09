@@ -15,6 +15,63 @@ use super::{SlideApp, run};
 struct PaneState {
     name: String,
     filter: String,
+    /// The name typed in a component's Rename or Add Property menu.
+    edit: String,
+    /// Add Property: a boolean (shows or hides a layer) instead of a text property.
+    boolean: bool,
+}
+
+/// A component's "⋯" menu: rename it, add or remove its properties, delete it. Each item runs a
+/// `component.*` command, so an agent can do the same through MCP.
+fn component_menu(app: &mut SlideApp, ui: &mut Ui, c: &Component, st: &mut PaneState) {
+    ui.menu_button("⋯", |ui| {
+        ui.horizontal(|ui| {
+            ui.add(egui::TextEdit::singleline(&mut st.edit).hint_text("Name").desired_width(120.0));
+            if ui.add_enabled(!st.edit.trim().is_empty(), egui::Button::new("Rename")).clicked() {
+                run(app, "component.update", json!({"component": c.id, "name": st.edit.trim()}));
+                st.edit.clear();
+                ui.close();
+            }
+        });
+        ui.menu_button("Add Property", |ui| {
+            ui.checkbox(&mut st.boolean, "Show or hide a layer (boolean)").on_hover_text("Otherwise a text property that sets a text layer's words");
+            ui.label(egui::RichText::new("Name it in the field above, then pick the layer it drives:").weak());
+            let mut layers: Vec<(u32, String)> = Vec::new();
+            deckcraft_model::walk(c.root.children(), &mut |l, _| {
+                if st.boolean || l.text.is_some() {
+                    layers.push((l.id.0, if l.name.is_empty() { format!("Layer {}", l.id.0) } else { l.name.clone() }));
+                }
+            });
+            if layers.is_empty() {
+                ui.label(egui::RichText::new("No layer can take this kind of property").weak());
+            }
+            for (layer, label) in layers {
+                if ui.add_enabled(!st.edit.trim().is_empty(), egui::Button::new(label)).clicked() {
+                    let kind = if st.boolean { "boolean" } else { "text" };
+                    run(app, "component.addProperty", json!({"component": c.id, "name": st.edit.trim(), "type": kind, "layers": [layer]}));
+                    st.edit.clear();
+                    ui.close();
+                }
+            }
+        });
+        ui.add_enabled_ui(!c.props.is_empty(), |ui| {
+            ui.menu_button("Remove Property", |ui| {
+                for def in &c.props {
+                    if ui.button(&def.name).clicked() {
+                        run(app, "component.removeProperty", json!({"component": c.id, "name": def.name}));
+                        ui.close();
+                    }
+                }
+            });
+        });
+        ui.separator();
+        if ui.button("Delete Component").on_hover_text("Its instances become plain frames; its main stays as a frame").clicked() {
+            run(app, "component.delete", json!({"component": c.id}));
+            ui.close();
+        }
+    })
+    .response
+    .on_hover_text("Rename, add or remove properties, or delete");
 }
 
 pub(crate) fn assets(app: &mut SlideApp, ui: &mut Ui) {
@@ -29,7 +86,9 @@ pub(crate) fn assets(app: &mut SlideApp, ui: &mut Ui) {
     let slide = doc.selection.slide;
 
     ui.add(egui::TextEdit::singleline(&mut st.filter).hint_text("Search assets").desired_width(f32::INFINITY));
-    let wanted = |name: &str| st.filter.trim().is_empty() || name.to_lowercase().contains(&st.filter.trim().to_lowercase());
+    // The filter is copied, so the component menus below can borrow the pane state.
+    let filter = st.filter.trim().to_lowercase();
+    let wanted = |name: &str| filter.is_empty() || name.to_lowercase().contains(&filter);
 
     // The selected instance.
     if let Some((iid, inst)) = &instance
@@ -149,6 +208,7 @@ pub(crate) fn assets(app: &mut SlideApp, ui: &mut Ui) {
                     if set.is_empty() { c.name.clone() } else { c.variant.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(", ") };
                 ui.label(if label.is_empty() { c.name.clone() } else { label }).on_hover_text(&c.description);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    component_menu(app, ui, c, &mut st);
                     if ui.small_button("Main").on_hover_text("Go to the main component").clicked() {
                         run(app, "component.editMain", json!({"component": c.id}));
                     }
