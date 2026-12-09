@@ -14,9 +14,9 @@ and `cargo xtask ci` pass on the result.
 ## Running the patch tests
 
 Every patch keeps its tests in modules named `patch_tests`, in whichever crate it touches. The
-three older patches use the filters `crop`, `custom_build` and `first_slide_number`. This is the
-command the fork's Windows build runs before it packages anything
-(`.github/workflows/custom-windows.yml`):
+three older patches use the filters `crop`, `custom_build` and `first_slide_number`. The fork's
+Windows build (`.github/workflows/custom-windows.yml`) ran this command before packaging; that
+workflow was removed on 2026-12-09, so run it by hand:
 
 ```bash
 cargo test --locked --lib -p deckcraft-model -p deckcraft-anim -p deckcraft-pptx -p deckcraft-pdf -p deckcraft-engine -p deckcraft-ui-egui -- crop custom_build patch_tests first_slide_number
@@ -56,7 +56,7 @@ Files each feature patch touches (paths under `crates/`):
 |---|---|---|---|---|---|
 | 10 | `38aef04` | Custom builds leave updates to the launcher | Built with `CRAFT_CUSTOM_BUILD` set, the app's own update check reads a version choice that pins it to the launcher's track and the check at start stays off, so it never installs an unpatched official release | `ui-egui/src/dialogs/updates_ui.rs` | `a_custom_build_leaves_updates_to_its_launcher` (filter `custom_build`) |
 | 11 | `b2d72e7` | Custom builds carry no ArtCraft marks | Built with `CRAFT_CUSTOM_BUILD` set, the About window says the build is unofficial and based on DeckCraft by the ArtCraft team | `ui-egui/src/dialogs/about.rs` | `dialogs::about::patch_tests::a_custom_build_says_it_is_unofficial_and_an_official_one_says_nothing` (added 2026-11-17) |
-| 12 | `787bea1`, `fa4973f`, `3c1d282` | Fork-only build | `custom-windows.yml` builds unsigned Windows x64 packages of `custom/patches` and runs the patch tests first; `CUSTOM-BUILD.md` lists the patches | `.github/workflows/custom-windows.yml`, `CUSTOM-BUILD.md` | The workflow is its own check |
+| 12 | `787bea1`, `fa4973f`, `3c1d282` | Fork-only build | `custom-windows.yml` builds unsigned Windows x64 packages of `custom/patches` and runs the patch tests first; `CUSTOM-BUILD.md` lists the patches | `CUSTOM-BUILD.md` (the workflow `.github/workflows/custom-windows.yml` was removed on 2026-12-09) | — |
 
 ## craft-libs fork
 

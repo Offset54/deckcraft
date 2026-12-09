@@ -7,8 +7,9 @@ team**. Its builds carry no ArtCraft logo, as the
 
 - Branch `custom/patches`: the official release plus one commit per patch
   (`git log --oneline <release tag>..custom/patches`).
-- [Releases](../../releases): unsigned Windows x64 builds made by
-  [custom-windows.yml](.github/workflows/custom-windows.yml) on GitHub's servers.
+- [Releases](../../releases): older unsigned Windows x64 builds. The workflow that made them,
+  `custom-windows.yml`, was removed on 2026-12-09 (the owner's choice; see
+  `docs/reports/pre-phase-8-gaps.md` §2); SlideCraft's own packaging comes in Phase 8.
 
 ## The patches
 

@@ -44,6 +44,10 @@ either
   applies once the installer identity patch lands (decision 007, "What it breaks"). Recommended
   when the patch is applied; (a) until then.
 
+**Owner's choice, 2026-12-09: (b).** `custom-windows.yml` is deleted, which clears both the
+Lockfile failure and the `lint` job's shellcheck findings (SC2129, SC2086), which were in that file
+only. CI, Packaging lint and House rules were enabled the same day.
+
 SonarCloud and Release need secrets the fork doesn't have; keep them off.
 
 ## 3. Check results
