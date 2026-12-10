@@ -12,10 +12,10 @@ Result marks: ✅ pass · ❌ fail · ⚠️ pass with a note · ⏳ not run yet
 | Check | Result |
 |---|---|
 | `git apply --check` / `git am` on `4cb0084` | ✅ applies cleanly, no drift |
-| `cargo test -p deckcraft --bin deckcraft -- every_desktop windows_resource` | ⏳ |
-| `cargo test -p deckcraft-ui-egui --test flatpak_updates` | ⏳ |
-| `cargo test -p deckcraft-ui-egui --lib os_window` | ⏳ |
-| `cargo xtask assets` | ⏳ |
+| `cargo test -p deckcraft --bin deckcraft -- every_desktop windows_resource` | ✅ 2 passed |
+| `cargo test -p deckcraft-ui-egui --test flatpak_updates` | ✅ 1 passed |
+| `cargo test -p deckcraft-ui-egui --lib os_window` | ✅ 1 passed |
+| `cargo xtask assets` | ✅ all 137 asset files attributed |
 | `desktop-file-validate` on the `.desktop` file | ✅ |
 | `appstreamcli validate --no-net` on the metainfo (version and date filled in) | ✅ |
 | `update-mime-database`: `*.slidecraft` → `application/vnd.offset54.slidecraft-archive+zip` | ✅ |
