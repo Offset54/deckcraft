@@ -452,6 +452,25 @@ mod tests {
         assert_eq!(h.state().snapshot.slide, original_slide, "only an audience snapshot changes the displayed position");
     }
 
+    /// SlideCraft Phase 8: the presenter view names every control for screen readers, with the
+    /// slide grid open and closed.
+    #[test]
+    fn every_presenter_control_has_a_name() {
+        use egui_kittest::kittest::NodeT;
+        for grid in [false, true] {
+            let thumb = Preview { width: 16, height: 9, rgba: vec![200; 16 * 9 * 4] };
+            let mut snapshot = snapshot();
+            snapshot.grid = grid;
+            snapshot.slides = grid.then(|| vec![thumb.clone(), thumb.clone()]);
+            let mut h = popup_harness(snapshot);
+            h.run_steps(3);
+            let root = h.root().accesskit_node();
+            assert!(crate::a11y_tests::control_count(root) > 3, "the presenter view shows its controls");
+            let missing = crate::a11y_tests::unnamed_controls(h.root().accesskit_node());
+            assert!(missing.is_empty(), "grid {grid}: {missing:?}");
+        }
+    }
+
     #[test]
     fn zoom_reads_on_while_the_audience_is_zoomed() {
         use egui::accesskit::Toggled;

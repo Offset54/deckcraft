@@ -60,6 +60,8 @@ pub fn inspect(app: &SlideApp, ctx: &egui::Context) -> Value {
         "canvasScale": app.canvas_scale(),
         "dialogs": crate::dialogs::inspect(ctx),
         "palette": app.palette_open,
+        // SlideCraft Phase 8: the commands the ribbon's key tips reach on the shown tab, as [id, name].
+        "keyTips": crate::ribbon::keyed_commands(ctx).iter().map(|(id, name)| json!([id, name])).collect::<Vec<_>>(),
         "opening": app.opening.as_ref().map(|opening| &opening.path),
         "mediaFrames": media_frames(app),
         "home": app.backstage_open(),

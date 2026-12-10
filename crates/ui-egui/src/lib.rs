@@ -272,6 +272,8 @@ pub struct SlideApp {
 }
 
 #[cfg(test)]
+mod a11y_tests;
+#[cfg(test)]
 mod animpane_tests;
 #[cfg(test)]
 mod browsetheme_tests;
@@ -302,6 +304,8 @@ mod huge_deck_tests;
 mod ime_tests;
 #[cfg(test)]
 mod inbox_tests;
+#[cfg(test)]
+mod keyboard_tests;
 #[cfg(test)]
 mod last_color_tests;
 #[cfg(test)]

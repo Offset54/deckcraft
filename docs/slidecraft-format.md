@@ -1,6 +1,8 @@
 # The SlideCraft archive (`.slidecraft`), format version 1
 
-> **Status:** version 1, introduced in Phase 6 (2026-11-30). Code:
+> **Status:** version 1, introduced in Phase 6 (2026-11-30); unchanged through Phase 8, so the
+> first public release writes version 1. Extension `.slidecraft` ([decision 010](decisions/010-native-extension-stays-slidecraft.md)),
+> mimetype in the `vnd.offset54` tree ([decision 015](decisions/015-mimetype-vendor-tree.md)). Code:
 > [`crates/format/src/archive.rs`](../crates/format/src/archive.rs). Tests:
 > [`crates/format/src/archive_tests.rs`](../crates/format/src/archive_tests.rs).
 
@@ -9,7 +11,11 @@ The SlideCraft archive is SlideCraft's native document format. It stores everyth
 - Phase 2's typography: paragraph and character styles, threads and wrap;
 - Phase 3's frames, auto layout, constraints, vector networks and booleans;
 - Phase 4's variables with modes, styles, components, instances and overrides;
-- Phase 5's stable layer ids, Smart Animate, polls, scales, prototype links and the talk length.
+- Phase 5's stable layer ids, Smart Animate, polls, scales, prototype links and the talk length;
+- Phase 7's comments pinned to layers, with their threads and resolved state.
+
+Plugins and the image-generation hook are app settings, not part of a deck: what a plugin or the
+hook made is stored like any other shape or picture.
 
 A headless program can read it without the app: `deckcraft-cli inspect FILE` prints its manifest,
 and `deckcraft-cli render FILE --all out/` draws its slides.
@@ -91,7 +97,7 @@ Feature names:
 ## 3. Document
 
 ```json
-{ "format": "slidecraft-document", "version": 1, "generator": "SlideCraft 0.19.0", "presentation": { … } }
+{ "format": "slidecraft-document", "version": 1, "generator": "SlideCraft 0.20.0", "presentation": { … } }
 ```
 
 `presentation` is the presentation model, `deckcraft_model::Presentation`, serialized with serde
@@ -151,10 +157,18 @@ Upstream DeckCraft was called SlideCraft until 2026-10-06. DeckCraft and `craft-
 - **Order of checks.** SlideCraft checks the mimetype before anything else. A DeckCraft package
   of either mimetype is read as version 0, and an archive is read as an archive.
 
-The test `an_archive_is_never_taken_for_a_deckcraft_package_and_back` checks all three. Which
-extension the archive should use, given the clash, is an open owner decision (Phase 6 report §5).
-The extension is defined in one place, `deckcraft_model::brand::NATIVE_EXT`, and the format
-doesn't depend on it.
+The test `an_archive_is_never_taken_for_a_deckcraft_package_and_back` checks all three. The owner
+kept `.slidecraft` for the archive ([decision 010](decisions/010-native-extension-stays-slidecraft.md)):
+DeckCraft never registers `.slidecraft` with the operating system, so double-clicking one opens
+SlideCraft once the installers register it. The extension is defined in one place,
+`deckcraft_model::brand::NATIVE_EXT`, and the format doesn't depend on it.
+
+**Desktop registration.** The installer identity patch ([decision 007](decisions/007-installer-identity.md),
+held until the owner's checks on real machines, [decision 019](decisions/019-installer-patch-timing.md))
+registers `.slidecraft` as `application/vnd.offset54.slidecraft-archive+zip`, the archive's own
+`mimetype`, on Linux (shared MIME info), Windows (`ContentType`) and macOS (the exported UTI
+`io.github.offset54.slidecraft.presentation`, which names that MIME type and both extensions).
+Until it is applied, the operating systems don't know the type.
 
 ## 6. Writing a reader
 
@@ -174,3 +188,5 @@ Steps for a reader in another language:
 | Date | Change |
 |---|---|
 | 2026-11-30 | Version 1 (Phase 6) |
+| 2026-12-02 | `pinnedComments` in the manifest (Phase 7); the document already held comments |
+| 2026-12-09 | Phase 8: no format change; the extension and mimetype decisions recorded (010, 015) |

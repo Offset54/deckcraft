@@ -1,5 +1,13 @@
 # SlideCraft: handoff
 
+Status on 2026-12-10: **Phase 8 done except packaging** on `claude/phase-8-polish-release`
+(draft PR into `main`; [`reports/phase-8.md`](reports/phase-8.md)): ribbon key tips, the canvas's
+objects for screen readers, interface contrast in Light and Dark, a keyboard path test for every
+command (23 pointer-only gaps listed), [`shortcuts.md`](shortcuts.md), the
+[user guide](user-guide.md), docs for the merged base. The installer patch is **still held**: the
+owner said the decision 007 checklist isn't done (decision 019). What the owner does before a
+first release is the checklist in the report's §6.
+
 Status on 2026-12-09: **ready for Phase 8 once the owner-only steps are done**
 ([`reports/pre-phase-8-gaps.md`](reports/pre-phase-8-gaps.md) §7: enable the PR's CI workflows,
 the installer checklist on real machines, the provisional mark, #4410, the PowerPoint and
@@ -119,7 +127,7 @@ Earlier questions (all decided now; context in [`recon.md`](recon.md) §11 and
 | 6: import/export | Done on `claude/phase-6-import-export` (with decision 008 merged; included in Phase 7's branch): the native `.slidecraft` archive (versioned, migration from the DeckCraft package, spec in [`slidecraft-format.md`](slidecraft-format.md), `file.inspectNative`, `deckcraft-cli inspect`); PDF/X-4 and PDF/A-2b (veraPDF passes PDF/A-2b on every sample and all 14 corpus decks); `.fig` frames and IDML pages imported as slides (`deckcraft-import`, `file.importDesign`); budgets: save/open a 100-slide archive 8 / 18.5 ms, PDF/X-4 export 3.6 s | [`reports/phase-6.md`](reports/phase-6.md) |
 | 7: comments, plugins, AI hooks | Done on `claude/phase-7-extensibility` (now the most complete branch): comments pinned to slides and layers (pins follow their layer; threads, resolve, reopen; `.pptx` and archive), sandboxed WebAssembly plugins (FigCraft's metered interpreter; fuel, memory and time limits; commands only, one undo step; files only when granted; sample plugin; [`plugins.md`](plugins.md)), the opt-in image-generation hook (a local program the user sets up; [`image-generation.md`](image-generation.md)), `make_deck` through MCP (an outline into a deck on commands only; four command-surface gaps fixed); budgets: 20-slide outline 57 ms, plugin call overhead 0.66 µs | [`reports/phase-7.md`](reports/phase-7.md) |
 | Pre-8 gaps | Done from the cloud (2026-12-09); owner steps left | [`reports/pre-phase-8-gaps.md`](reports/pre-phase-8-gaps.md) |
-| 8 | Not started | The brief, §4 |
+| 8: polish and release | Done on `claude/phase-8-polish-release` except packaging (installer patch held, decision 019): key tips, canvas objects for screen readers, contrast in Light and Dark, keyboard path test, shortcut reference, user guide | [`reports/phase-8.md`](reports/phase-8.md) |
 
 ## `.pptx` corpus
 
@@ -135,7 +143,7 @@ Earlier questions (all decided now; context in [`recon.md`](recon.md) §11 and
 
 | What | Where |
 |---|---|
-| Main branch for the work | `Offset54/deckcraft` `claude/upstream-merge-craft-libs-fork` (2026-12-08): upstream DeckCraft merged on the craft-libs fork, on top of `claude/pre-phase-8-decisions`. Before it: `claude/phase-7-extensibility`. It contains `claude/phase-6-import-export` and, through it, every earlier branch: `claude/phase-5-presenting`, `claude/phase-4-design-system`, `claude/new-session-lm99ab` (Phases 0–2 and the corpus fixes), `claude/phase-3-canvas` and `claude/owner-decisions`. The fork's `main` is still at 2026-11-13. Draft PR [#1](https://github.com/Offset54/deckcraft/pull/1) into `main` since 2026-12-09 |
+| Main branch for the work | `main` since PR #1 merged everything (Phases 0–7, decisions 001–023, the upstream merge) at `6da4ce0`; Phase 8 on `claude/phase-8-polish-release`, draft PR into `main`. The earlier phase branches are all contained in `main` (pre-Phase 8 gaps §6) |
 | Key commits | `87d4bbb` Phase 0 · `86be392` upstream v0.19.0 merge · `d16f329` Phase 1 report · `efe1de7` SlideCraft rebrand · `528c9d9` decision 001 corpus update · `15094d8` Phase 4 with owner decisions · `ce95dfe` `14cf576` `5080fde` Phase 5 arcs · `f3f9060` (P6.1–P6.2) `eb58f9d` (P6.3) `c344e99` (P6.4) Phase 6 arcs · `739f863` decision 008 · `618dfa7` its merge into Phase 6 · `1795618` `3b34b96` `995dc07` `2946834` Phase 7 arcs (P7.1–P7.4) |
 | Corpus docs branch | `claude/pptx-corpus-manifest` at `e1504e7`, already merged here |
 | Brief's first commit | `claude/pensive-gates-mw50t6` at `4e7ddd2`; the same file is in this branch |

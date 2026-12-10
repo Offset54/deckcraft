@@ -131,6 +131,15 @@ fork plan's list (decision 004) and no pin moved.
 | Image hook | — (decision 006) | Built here: `crates/engine/src/imagegen.rs` | No product is named; nothing to port |
 | "Make me a deck" | — | Built here: `crates/mcp/src/deck_flow.rs`, on commands only | The brief's proof of the command surface |
 
+## Phase 8: Polish and release (2026-12-09)
+
+| Item | Source considered | Decision | Why |
+|---|---|---|---|
+| Accessibility tree checks | FigCraft's `a11y.rs` and `a11y_tests.rs` (read for the approach) | **Re-implemented** as `crates/ui-egui/src/a11y_tests.rs`: one sweep opens every surface (ribbon tabs, panes, views, File pages, every hosted dialog, Preferences, the palette, the slide show) and walks the AccessKit tree for operable nodes without a name, with egui_kittest's own rules (placeholder names a field; read-only fields need none) over more roles | After the upstream merge most of the interface is craft-ui components, which already publish names, roles and states and move real focus (F6 between panes, Tab within); FigCraft's own widget helpers have nothing left to cover. No code copied |
+| Ribbon key tips | `craft-menu`'s `Keytips` (craft-libs, already a dependency) | **Depended on**: wired over SlideCraft's ribbon in `ribbon::keytips`, letters from the captions in the interface language (`assign_keytips`), File keeps F to match Alt+F | The shared component exists and no Craft app had wired it yet; it gives Alt/F10 access to every ribbon control, which standards/accessibility.md rule 1 asks for |
+| Interface contrast | `craft-theme`'s `contrast_ratio` and `resolve` warnings | **Depended on**: the pane tokens and the suite theme are checked in Light and Dark (`theme.rs` tests); SlideCraft's own pane tokens were changed to pass | One WCAG implementation for the suite |
+| Shortcut reference | The command catalogue (`app::catalog::build`) and the show's `ShowCommands` | Built here: `docs/shortcuts.md` is generated and checked by `keyboard_tests` | Stays true as commands change |
+
 ## Attribution carried over
 
 None in Phase 1: no code or asset was copied from FigCraft, DesignCraft or `craft-libs`. The new
@@ -148,6 +157,9 @@ Phase 6: `make_pdfx4` and its byte helpers in `crates/pdf/src/print.rs` are adap
 DesignCraft's `crates/pdf/src/pdfx.rs` and `transitions.rs` at `602c4ed` (MIT OR Apache-2.0);
 `NOTICE` carries that line. The Coated FOGRA39 output intent profile comes in through
 `craft-cms` (CC0-1.0) and is listed in `ATTRIBUTION.md`.
+
+Phase 8: nothing copied. FigCraft's accessibility tests were read for the approach only; the key
+tips and contrast helpers come in through craft-libs, already a dependency.
 
 Phase 7: the plugin sandbox and manifest (`crates/plugin/src/sandbox.rs`, `manifest.rs`) and the
 plugin policy (`crates/engine/src/plugins.rs`) are adapted from FigCraft at `e75a954` (MIT OR

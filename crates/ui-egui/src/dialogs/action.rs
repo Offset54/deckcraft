@@ -98,9 +98,10 @@ fn rows(on: &str, caption: &str, slides: &[(deckcraft_model::SlideId, String)], 
                 None,
             ),
         ),
+        // Named, so a screen reader says what the list picks (SlideCraft Phase 8).
         Param::new(
             key("target"),
-            "",
+            tl!("Link to"),
             ParamKind::choice(
                 options([
                     ("next", "Next Slide"),
